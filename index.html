@@ -10,21 +10,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Serif+KR:wght@400;600;700;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=8">
+  <link rel="stylesheet" href="css/style.css?v=9">
   <script defer src="vendor/korean-lunar-calendar-0.4.0.min.js"></script>
   <script defer src="vendor/lunar-javascript-1.7.8.js"></script>
-  <script defer src="js/data.js?v=8"></script>
-  <script defer src="js/calendar.js?v=8"></script>
-  <script defer src="js/saju.js?v=8"></script>
-  <script defer src="js/interpret.js?v=8"></script>
-  <script defer src="js/ai.js?v=8"></script>
-  <script defer src="js/export.js?v=8"></script>
-  <script defer src="js/app.js?v=8"></script>
+  <script defer src="js/data.js?v=9"></script>
+  <script defer src="js/calendar.js?v=9"></script>
+  <script defer src="js/saju.js?v=9"></script>
+  <script defer src="js/interpret.js?v=9"></script>
+  <script defer src="js/ai.js?v=9"></script>
+  <script defer src="js/export.js?v=9"></script>
+  <script defer src="js/app.js?v=9"></script>
 </head>
 <body>
   <header class="site-header">
     <h1 class="site-title"><span class="seal" aria-hidden="true">命</span>사주팔자 계산기</h1>
-    <p class="site-sub">태어난 날과 시각을 넣으면 나를 이루는 글자와 다섯 기운을 보여 줘요.<span class="sub-note">입력한 정보는 계산할 때 이 기기 밖으로 나가지 않아요. '풀이 받기'를 누르면 계산한 사주 값과 성별만 고른 AI로 보내요.</span></p>
+    <p class="site-sub">태어난 날과 시각을 넣으면 나를 이루는 글자와 다섯 기운을 보여 줘요.<span class="sub-note">입력한 정보는 이 기기에서 계산해요. AI 풀이를 받을 때는 계산값과 성별만 보내요.</span></p>
   </header>
 
   <main class="layout">
@@ -128,6 +128,21 @@
           <label class="choice"><input type="checkbox" id="eot"> 균시차 적용 (지방진태양시)</label>
         </details>
 
+        <fieldset class="field" id="reading-mode" aria-describedby="reading-cost">
+          <legend class="field-label">어떤 풀이를 볼까요?</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="reading-mode" id="reading-basic" checked> 기본 풀이</label>
+            <label class="choice"><input type="radio" name="reading-mode" id="reading-ai"> AI 풀이</label>
+          </div>
+          <div id="reading-provider-wrap" hidden>
+            <label class="block-label" for="reading-provider">어느 AI로 볼까요?</label>
+            <select id="reading-provider">
+              <option value="gpt">GPT</option>
+              <option value="claude">Claude</option>
+            </select>
+          </div>
+          <p class="hint" id="reading-cost">기본 풀이는 무료예요. AI 풀이는 받을 때마다 고른 서비스에서 요금이 들 수 있어요. 요금은 모델과 주고받은 글의 길이에 따라 달라요.</p>
+        </fieldset>
         <p class="field-error form-error" id="err-form" role="alert"></p>
         <button type="submit" class="btn-primary" id="calc-btn">내 사주 보기</button>
       </form>
@@ -161,6 +176,10 @@
     <section id="result" class="result" aria-live="polite" hidden>
       <h2 id="result-name" class="result-name" hidden></h2>
       <p id="stale-note" class="stale-note" hidden>입력이 바뀌었습니다. 다시 계산하세요.</p>
+      <div id="reading-toolbar" class="card reading-toolbar" hidden>
+        <p id="reading-status" class="hint" role="status"></p>
+        <button type="button" class="btn-secondary" id="reading-rewrite">다시 쓰기</button>
+      </div>
 
       <div id="candidate-box" class="card" hidden>
         <h2 class="card-title">태어난 시각에 따라 달라지는 사주</h2>

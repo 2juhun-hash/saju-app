@@ -31,7 +31,7 @@
     var line3 = '오행 ' + m.elementsText;
     var tail = '재미와 참고용이에요. 자세한 내용은 PDF로 확인해요.';
     var yearLine = m.year ? m.year + '년 키워드: ' + m.yearKeyword + (m.yearLine ? ' - ' + m.yearLine : '') : '';
-    function join(y) { return [head, line1, line2, line3, y, tail].filter(Boolean).join('\n'); }
+    function join(y) { return [head, m.readingSource, m.readingLine, line1, line2, line3, y, tail].filter(Boolean).join('\n'); }
     // 글자 단위(Array.from)로 세고 잘라 이모지 반쪽이 남지 않게 한다(encodeURIComponent URIError 방지).
     var s = join(yearLine);
     if (Array.from(s).length > MAX_SUMMARY && m.year) s = join(m.year + '년 키워드: ' + m.yearKeyword);
@@ -101,24 +101,25 @@
       root.appendChild(s);
       return s;
     }
-    function item(parent, titleNodes, text, detail, cls) {
+    function item(parent, titleNodes, text, detail, cls, source) {
       var d = el('div', 'pdf-item pdf-avoid' + (cls ? ' ' + cls : ''));
       if (titleNodes) { var t = el('div', 'pdf-item-title'); titleNodes.forEach(function (n) { t.appendChild(n); t.appendChild(doc.createTextNode(' ')); }); d.appendChild(t); }
-      d.appendChild(el('p', 'pdf-text', text));
+      if (source) d.appendChild(el('p', 'pdf-reading-source', source));
+      d.appendChild(el('p', 'pdf-text' + (source ? ' reading-copy' : ''), text));
       if (detail) d.appendChild(el('p', 'pdf-detail', detail));
       parent.appendChild(d);
     }
 
     /* 풀이 */
     var s1 = section('풀이', true);
-    m.interp.forEach(function (l) { item(s1, l.title ? [el('strong', null, l.title)] : null, l.text, l.detail); });
+    m.interp.forEach(function (l) { item(s1, l.title ? [el('strong', null, l.title)] : null, l.text, l.detail, '', l.source); });
 
     if (m.extra && m.extra.length) {
       var sx = section('더 보고 싶은 운세', true);
       m.extra.forEach(function (reading) {
         sx.appendChild(el('h3', 'pdf-ai-h', reading.title));
-        reading.groups.forEach(function (group) {
-          item(sx, group.title ? [el('strong', null, group.title)] : null, group.sentences.join(' '));
+        reading.groups.forEach(function (group, i) {
+          item(sx, group.title ? [el('strong', null, group.title)] : null, group.sentences.join(' '), '', '', i === 0 ? reading.source : '');
         });
       });
       sx.appendChild(el('p', 'pdf-note', m.extraNote));
@@ -149,15 +150,15 @@
       dg.appendChild(td);
     });
     var dtb = el('tbody'); dtb.appendChild(dh); dtb.appendChild(dg); dt.appendChild(dtb); s2.appendChild(dt);
-    m.daewoon.lines.forEach(function (l) { item(s2, [el('strong', null, l.title)], l.text, l.detail); });
+    m.daewoon.lines.forEach(function (l) { item(s2, [el('strong', null, l.title)], l.text, l.detail, '', l.source); });
 
     /* 운세 */
     m.fortunes.forEach(function (f, i) {
       var s = section(f.year + '년 운세', true);
       var yt = [el('strong', null, f.year + '년 한 해 운세(세운)'), el('span', 'fz-ganji', f.ganji), el('span', 'fz-badge el-' + f.elKey, f.elName), el('span', 'fz-keyword', f.keyword)];
-      item(s, yt, f.sentences.join(' '), '', 'pdf-year');
+      item(s, yt, f.sentences.join(' '), '', 'pdf-year', f.source);
       f.months.forEach(function (mo) {
-        item(s, [el('strong', null, mo.month), el('span', 'pdf-term', mo.term), el('span', 'fz-ganji', mo.ganji), el('span', 'fz-keyword', mo.keyword)], mo.sentences.join(' '), '', 'pdf-month');
+        item(s, [el('strong', null, mo.month), el('span', 'pdf-term', mo.term), el('span', 'fz-ganji', mo.ganji), el('span', 'fz-keyword', mo.keyword)], mo.sentences.join(' '), '', 'pdf-month', mo.source);
       });
     });
     var end = el('section', 'pdf-section');

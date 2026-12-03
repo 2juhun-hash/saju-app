@@ -134,6 +134,188 @@
     ];
   }
 
+  var READING_TOPICS = {
+    birthHour: '태어난 시로 보는 속마음',
+    dayStrength: '나를 받쳐 주는 힘',
+    birthSeason: '태어난 달의 계절',
+    dayStemGood: '성격과 좋은 점',
+    dayStemStudy: '공부하고 일하는 방식',
+    dayStemPeople: '친구와 가족을 대하는 방식',
+    dayStemCare: '마음이 힘들 때 해 볼 일',
+    dayStemFit: '잘 맞을 수 있는 활동',
+    dayStemCheer: '응원 한마디',
+    elementHigh: '가장 많이 보이는 기운',
+    elementZero: '겉글자에 없는 기운',
+    tenGod: '자주 보이는 역할',
+    daewoonIntro: '오래 이어지는 흐름 소개'
+  };
+  var READING_LIMITS = { gpt: 12000, claude: 16000 };
+  var READING_TIMEOUT_MS = 120000;
+
+  function readingId(kind, index) {
+    if (kind === 'daewoonItem') return 'daewoonItem-' + String(index + 1).padStart(2, '0');
+    return Object.prototype.hasOwnProperty.call(READING_TOPICS, kind) ? kind : '';
+  }
+  function monthReadingId(year, index) {
+    return 'month-' + year + '-' + String(index + 1).padStart(2, '0');
+  }
+
+  function buildReadingMessages(input, ids) {
+    // 기존 허용 필드만 골라 보내고, 연·월은 절입 날짜 대신 관계·오행 판정만 보낸다.
+    var payload = buildPayload(input);
+    var chart = input.chart, extremes = I.getElementExtremes(input.elements.counts);
+    payload.dayStrength = I.getDayStrength(chart);
+    payload.birthSeason = ['봄', '여름', '가을', '겨울'][I.getBirthSeason(chart.month.branchIndex)];
+    payload.elementHigh = extremes.max.map(function (i) { return D.ELEMENTS[i]; });
+    payload.elementZero = extremes.zero.map(function (i) { return D.ELEMENTS[i]; });
+    payload.tenGodRanking = I.rankTenGods(input.relations.counts);
+    function relations(f) {
+      return {
+        stemGod: f.stemGod.name, branchGod: f.branchGod.name, dayBranchRelation: f.dayBranchRelation,
+        elements: f.elements.map(function (e) {
+          return { part: e.part, element: D.ELEMENTS[e.element], effect: e.effect };
+        })
+      };
+    }
+    payload.fortunes = {};
+    input.fortunes.forEach(function (f) {
+      payload.fortunes['year-' + f.year] = relations(f);
+      f.months.forEach(function (m, i) { payload.fortunes[monthReadingId(f.year, i)] = relations(m); });
+    });
+    payload.daewoon.items = payload.daewoon.items.map(function (item, i) {
+      return Object.assign({ id: readingId('daewoonItem', i) }, item);
+    });
+    var topics = ids.map(function (id) {
+      return id + ' ' + (READING_TOPICS[id] || I.EXTRA_TITLES[id.slice(6)] ||
+        (id.startsWith('month-') ? '달의 흐름' : id.startsWith('year-') ? '한 해의 흐름' : '해당 칸의 오래 이어지는 흐름'));
+    });
+    return [
+      { role: 'system', content: [
+        '초등학생도 알아듣는 쉬운 해요체로 써요.',
+        '공백과 문장부호까지 한 문장에 마흔 자 이하로 써요.',
+        '문장마다 줄을 바꿔요. 한자는 한글 바로 뒤 괄호 안에 써요.',
+        '미래나 성격을 단정하거나 겁주지 마요.',
+        '건강, 돈, 결혼, 이별, 사고, 승진을 예언하지 마요.',
+        '받은 계산값만 써요. 값을 바꾸거나 빈 값을 짐작하지 마요.',
+        '새로 계산하지 마요. 본문에는 숫자나 날짜를 다시 쓰지 마요.',
+        '제목은 요청 순서대로 한 번씩 ## <ID> 형식으로 써요.',
+        '항목마다 한두 문장, 달마다 한 문장을 써요.',
+        '제목과 문장만 써요. 마지막 줄은 ## END로 끝내요.'
+      ].join('\n') },
+      { role: 'user', content: '아래 계산값을 보고 풀이를 써 주세요.\n받은 ID만 제목에 써 주세요.\n' +
+        '요청할 ID와 뜻\n' + topics.join('\n') + '\n앱이 계산한 값\n' + JSON.stringify(payload) }
+    ];
+  }
+
+  function validReadingSentence(s) {
+    if (Array.from(s).length > 40 || !/[요죠][.!?]$/.test(s)) return false;
+    var plain = s.replace(/([가-힣])\(\p{Script=Han}+\)/gu, '$1');
+    if (!/^[가-힣][가-힣\p{L} ,·'’()~-]*[.!?]$/u.test(plain) ||
+        /\p{Script=Han}/u.test(plain)) return false;
+    var absolute = /반드시|무조건|틀림없이|운명이에요|정해져 있어요|피할 수 없어요/;
+    var alarming = /저주|큰일 나|불행해|죽을|죽어/;
+    var accidentOrIllness = /(?:사고|병)[이가에]? +(?:나요|나겠|날 거|생겨요|생길 거|걸려요|걸리겠|걸릴 거|걸리게 돼요)|사고를? +당(?:해요|하겠|할 거|하게 돼요)/;
+    var lossOrBreakup = /돈(?:을)? +잃(?:어요|겠|을 거|게 돼요)|헤어(?:져요|지겠|질 거|지게 돼요)/;
+    var otherPrediction = /(?:결혼|이별|승진)(?:을 +)?(?:해요|할 거|하(?:게 돼요|겠어요|게 될 거))|부자가 (?:돼요|될 거)/;
+    return !absolute.test(plain) && !alarming.test(plain) && !accidentOrIllness.test(plain) &&
+      !lossOrBreakup.test(plain) && !otherPrediction.test(plain);
+  }
+
+  /* 다음 제목으로 닫힌 본문만 내보낸다. 같은 ID가 다시 나오면 먼저 받은 본문도 뺀다. */
+  function createReadingParser(ids) {
+    var wanted = new Set(ids), seen = new Set(), sections = Object.create(null);
+    var current = '', lines = [], tail = '', ended = false, dirty = false;
+    function line(raw) {
+      if (ended) return;
+      var value = raw.trim();
+      if (!/^\s*## /.test(raw)) { if (current && value) lines.push(value); return; }
+      if (current && lines.length && lines.length <= (current.startsWith('month-') ? 1 : 2) &&
+          lines.every(validReadingSentence)) {
+        sections[current] = lines.join('\n');
+        dirty = true;
+      }
+      current = ''; lines = [];
+      var heading = /^## ([^\s#]+)$/.exec(value);
+      if (!heading) return;
+      var id = heading[1];
+      if (id === 'END') { ended = true; return; }
+      if (!wanted.has(id)) return;
+      if (seen.has(id)) {
+        if (Object.prototype.hasOwnProperty.call(sections, id)) { delete sections[id]; dirty = true; }
+      } else {
+        seen.add(id);
+        current = id;
+      }
+    }
+    return {
+      feed: function (chunk) {
+        var parts = (tail + chunk).split(/\r?\n/);
+        tail = parts.pop();
+        dirty = false;
+        parts.forEach(line);
+        return dirty;
+      },
+      end: function () { if (tail) { line(tail); tail = ''; } },
+      sections: sections
+    };
+  }
+
+  /* 이 모드는 기존 AI 카드의 저장소와 결과 칸을 거치지 않는다. */
+  function makeReading(fetchFn, onChange) {
+    var guard = makeGuard(), ctl, timer;
+    var reading = { busy: false, provider: '', model: '', sections: {}, code: '' };
+    function stop() {
+      guard.next();
+      if (timer !== undefined) root.clearTimeout(timer);
+      timer = undefined;
+      if (ctl) ctl.abort();
+      ctl = null;
+    }
+    function reset(code) {
+      stop();
+      Object.assign(reading, { busy: false, sections: {}, provider: '', model: '', code: code || '' });
+      onChange(reading);
+    }
+    function start(opt) {
+      if (!opt.key || !opt.model) { reset('SETTINGS'); return Promise.resolve(); }
+      stop();
+      var token = guard.next(), parser = createReadingParser(opt.ids), received = false;
+      ctl = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+      Object.assign(reading, { busy: true, sections: parser.sections, provider: opt.provider, model: '', code: '' });
+      onChange(reading);
+      function finish(code) {
+        if (!guard.isCurrent(token)) return;
+        stop();
+        var partial = ['TIMEOUT', 'TRUNCATED', 'INCOMPLETE', 'BROKEN'].includes(code) ||
+          (code === 'NETWORK' && received);
+        if (!code || partial) parser.end();
+        else reading.sections = {};
+        var missing = code === 'EMPTY' || (!code && Object.keys(reading.sections).length < opt.ids.length);
+        reading.busy = false;
+        reading.code = partial ? 'PARTIAL' : missing ? 'MISSING' : code;
+        onChange(reading);
+      }
+      timer = root.setTimeout(function () { finish('TIMEOUT'); }, READING_TIMEOUT_MS);
+      var request;
+      try {
+        request = streamChat(fetchFn, {
+          provider: opt.provider, key: opt.key, model: opt.model, messages: opt.messages,
+          signal: ctl && ctl.signal, maxTokens: READING_LIMITS[opt.provider], sectionReading: true,
+          onModel: function (model) { if (guard.isCurrent(token)) reading.model = model; },
+          onDelta: function (delta) {
+            if (!guard.isCurrent(token)) return;
+            received = true;
+            if (parser.feed(delta)) onChange(reading);
+          }
+        });
+      } catch (e) {
+        request = Promise.reject(e);
+      }
+      return request.then(function () { finish(''); }, function (e) { finish(e && e.code || 'HTTP'); });
+    }
+    return { start: start, reset: reset, state: reading };
+  }
+
   /* 같은 입력 + 같은 모델 = 같은 키 (FNV-1a 32bit 두 번, 접두 포함) */
   function hash(str) {
     var a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
@@ -283,7 +465,7 @@
   }
 
   /* ---------- 스트리밍(SSE) 파서 ---------- */
-  function createSseParser(onDelta) {
+  function createSseParser(onDelta, sectionReading) {
     var buf = '';
     var st = { finish: null, done: false, error: false, broken: false, refusal: false, model: '' };
     function line(l) {
@@ -297,6 +479,7 @@
       var ch = j && j.choices && j.choices[0];
       if (ch && typeof ch.finish_reason === 'string' && ch.finish_reason) st.finish = ch.finish_reason;
       if (ch && ch.delta && typeof ch.delta.refusal === 'string' && ch.delta.refusal) st.refusal = true;
+      if (sectionReading && (st.refusal || st.finish === 'content_filter')) throw makeError('REFUSAL');
       var t = ch && ch.delta && ch.delta.content;
       if (typeof t === 'string' && t) onDelta(t);
     }
@@ -423,13 +606,24 @@
     function timed(promise, onTimeout) {
       if (typeof root.setTimeout !== 'function') return promise;   // 타이머가 없는 환경(테스트 VM 등)
       return new Promise(function (ok, fail) {
+        var signal = opt.sectionReading && opt.signal;
+        function cleanup() {
+          root.clearTimeout(t);
+          if (signal) signal.removeEventListener('abort', abort);
+        }
+        function abort() { cleanup(); fail(makeError('ABORTED')); }
         var t = root.setTimeout(function () {
+          cleanup();
           timedOut = true;
           if (onTimeout) onTimeout();
           if (ctl) { try { ctl.abort(); } catch (e) { /* 무시 */ } }
           fail(makeError('TIMEOUT'));
         }, idleMs);
-        promise.then(function (v) { root.clearTimeout(t); ok(v); }, function (e) { root.clearTimeout(t); fail(e); });
+        if (signal) {
+          if (signal.aborted) abort();
+          else signal.addEventListener('abort', abort, { once: true });
+        }
+        promise.then(function (v) { cleanup(); ok(v); }, function (e) { cleanup(); fail(e); });
       });
     }
     function netError(e) {
@@ -438,6 +632,7 @@
       return (e && e.name === 'AbortError') ? makeError('ABORTED') : makeError('NETWORK');
     }
     function post(url, headers, body) {
+      if (opt.sectionReading && opt.signal && opt.signal.aborted) return Promise.reject(makeError('ABORTED'));
       return timed(fetchFn(url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctl ? ctl.signal : opt.signal, redirect: 'error' }));
     }
     var sys = opt.messages && opt.messages[0] ? opt.messages[0].content : '';
@@ -448,7 +643,7 @@
         'content-type': 'application/json',
         'anthropic-beta': 'server-side-fallback-2026-07-01'
       }), {
-        model: opt.model, max_tokens: CLAUDE_MAX_TOKENS, stream: true, system: sys,
+        model: opt.model, max_tokens: opt.maxTokens || CLAUDE_MAX_TOKENS, stream: true, system: sys,
         messages: [{ role: 'user', content: user }], fallbacks: 'default'
       }).then(function (res) {
         if (!res.ok) throw statusError(provider, res.status);
@@ -459,7 +654,10 @@
           if (type === 'message_start' && j.message) model(j.message.model);
           if (j && typeof j.model === 'string') model(j.model);   // 대신 답한 모델을 알려 주는 이벤트
           if (type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && typeof j.delta.text === 'string' && j.delta.text) add(j.delta.text);
-          else if (type === 'message_delta' && j.delta && j.delta.stop_reason) st.stop = j.delta.stop_reason;
+          else if (type === 'message_delta' && j.delta && j.delta.stop_reason) {
+            st.stop = j.delta.stop_reason;
+            if (opt.sectionReading && st.stop === 'refusal') throw makeError('REFUSAL');
+          }
           else if (type === 'message_stop') st.done = true;
         });
         return readStream(res, parser, function () {
@@ -509,11 +707,11 @@
         return post(API + '/chat/completions', { 'Content-Type': 'application/json', Authorization: 'Bearer ' + opt.key }, body).then(function (res) {
           if (res.status === 400 && tokenParam === 'max_completion_tokens') return attempt('max_tokens');
           if (!res.ok) throw statusError(provider, res.status);
-          var parser = createSseParser(add);
+          var parser = createSseParser(add, opt.sectionReading);
           return readStream(res, parser, function () {
             var st = parser.state;
             model(st.model);
-            if (st.error) throw makeError('INCOMPLETE');
+            if (st.error) throw makeError(opt.sectionReading ? 'SERVICE' : 'INCOMPLETE');
             if (st.broken) throw makeError('BROKEN');
             if (st.refusal) throw makeError('REFUSAL');
             if (st.finish === 'length') throw makeError('TRUNCATED');
@@ -622,7 +820,7 @@
       changed();
       return streamChat(deps.fetchFn, {
         provider: provider, key: key, model: model, messages: snapshot.messages,
-        signal: mine ? mine.signal : undefined, maxTokens: snapshot.maxTokens,
+        signal: mine ? mine.signal : undefined, maxTokens: provider === 'claude' ? undefined : snapshot.maxTokens,
         idleMs: deps.idleMs,
         onModel: function (m) { if (guard.isCurrent(token)) pane.model = m; },   // 실제로 답한 모델(대신 답한 경우 포함)
         onDelta: function (t, all) { if (guard.isCurrent(token)) { pane.text = all; changed(); } }
@@ -659,6 +857,8 @@
     makeStore: makeStore, lastFour: lastFour, applyModelList: applyModelList,
     createSseParser: createSseParser, createSseEventParser: createSseEventParser,
     listModels: listModels, streamChat: streamChat, parseBlocks: parseBlocks,
+    readingId: readingId, monthReadingId: monthReadingId, buildReadingMessages: buildReadingMessages,
+    createReadingParser: createReadingParser, makeReading: makeReading,
     makePane: makePane, completedAnswers: completedAnswers
   });
 })(globalThis);

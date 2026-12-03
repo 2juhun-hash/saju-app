@@ -17,6 +17,7 @@
   var state = { instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0, name: '' };
   var partner = { instantChoice: null, result: null, candidateIndex: 0, name: '' };   // name: 화면·PDF 표시용(AI로 보내지 않음)
   var extra = { topics: [], readings: [], partner: null };
+  var interpretation = [], fortunes = [], reading, readingNodes = new WeakMap();
   var PARTNER = 'partner-';
   var PILLAR_KEYS = ['year', 'month', 'day', 'hour'];
   var PILLAR_NAMES = { year: '연주', month: '월주', day: '일주', hour: '시주' };
@@ -95,11 +96,16 @@
   }
 
   function onInputChanged(ev) {
-    syncControls('');
     var t = ev && ev.target;
+    if (t && (t.name === 'reading-mode' || t.id === 'reading-provider')) {
+      if (ev.type === 'change') syncReadingMode();
+      return;
+    }
+    syncControls('');
     if (t && t.name === 'ambiguousChoice') return;
     if (t && t.id === 'name') {
       // 이름은 계산에 안 쓰므로 최신 결과면 제목만 바로 바꾼다. 결과가 낡았으면 다시 계산할 때 반영(PDF·공유도 계산 당시 이름).
+      if (reading && reading.state.busy) reading.reset();
       if (state.result && !$('result').classList.contains('is-stale')) { state.name = E.cleanName(t.value); renderName(); shareSlot.invalidate(); }
       return;
     }
@@ -107,6 +113,7 @@
     if (state.result) {
       $('stale-note').hidden = false;
       $('result').classList.add('is-stale');
+      if (reading && isReadingAi()) reading.reset();
     }
   }
 
@@ -212,6 +219,7 @@
     state.fortuneTab = 0;
     if (partner.result && JSON.stringify(partner.result.settings) !== JSON.stringify(r.settings)) calculatePartner(false);
     renderResult(true);
+    if (isReadingAi()) runReading();
   }
 
   function calculateForm(prefix, c, targetState, retry, focus) {
@@ -247,6 +255,7 @@
   function hideResult() {
     state.result = null;
     $('result').hidden = true;
+    if (reading) reading.reset();
     if (AI && aiPanes.length) resetAi(null, null);   // 숨긴 결과의 늦은 답은 버린다
   }
 
@@ -298,17 +307,23 @@
     }
     renderCandidates('', state, function () { renderResult(false); });
     var cand = res.candidates[state.candidateIndex];
+    var decade = 0;
+    interpretation = I.explain(cand.chart, cand.elements, cand.relations, cand.daewoon).map(function (line) {
+      line.readingId = AI.readingId(line.kind, line.kind === 'daewoonItem' ? decade++ : 0);
+      return line;
+    });
+    fortunes = fortuneYears().map(function (year) { return S.getFortune(cand.chart, year, res.place.zone, cal); });
     renderName();
     renderChart(cand);
     $('chart-title').textContent = (cand.chart.hour ? '나의 여덟 글자' : '나의 여섯 글자');
     renderElements(cand);
     renderHidden(cand);
     renderDaewoon(res, cand);
-    renderInterpretation(cand);
-    renderFortune(res, cand);
+    renderInterpretation();
+    renderFortune();
     renderDetails(res, cand);
     renderExtra(res, cand);
-    if (AI) resetAi(res, cand);
+    syncReadingMode();
   }
 
   /* 이름이 있으면 'OOO 님의 사주' 제목을 보여 준다(textContent로만 넣음). */
@@ -363,6 +378,7 @@
     var t = ev.target;
     if (t.name === PARTNER + 'ambiguousChoice' || t.name === PARTNER + 'candidate') return;
     if (t.id === PARTNER + 'name') {   // 상대 이름은 표시만 바꾼다(계산·AI와 무관)
+      if (reading && reading.state.busy) reading.reset();
       partner.name = E.cleanName(t.value);
       if (state.result && partner.result) { renderExtra(state.result, state.result.candidates[state.candidateIndex]); shareSlot.invalidate(); }
       return;
@@ -370,7 +386,10 @@
     syncControls(PARTNER);
     clearErrors(PARTNER);
     if (changesBirthInstant(t, PARTNER)) clearAmbiguous(PARTNER, partner);
-    if (!partner.result) return;
+    if (!partner.result) {
+      if (reading && reading.state.busy) reading.reset();
+      return;
+    }
     partner.result = null;
     partner.candidateIndex = 0;
     renderCandidates(PARTNER, partner, refreshExtra);
@@ -397,15 +416,14 @@
     var compatibility = topics.includes('compatibility');
     var other = compatibility && partner.result ? partner.result.candidates[partner.candidateIndex] : null;
     $('partner-form').hidden = !compatibility;
-    var annual = topics.some(function (topic) { return topic !== 'compatibility'; })
-      ? S.getFortune(cand.chart, state.fortuneYear, res.place.zone, cal).value : null;
+    var annual = fortunes[0].value;
     var readings = topics.map(function (topic) {
       var groups = topic === 'compatibility'
         ? I.explainCompatibility(other ? S.compareCompatibility(cand, other) : null)
         : I.explainExtraFortune(topic, S.analyzeExtraFortune(topic, cand, res.sex, annual), res.sex);
       var title = I.EXTRA_TITLES[topic];
       if (topic === 'compatibility' && other && partner.name) title += ' · ' + partner.name + ' 님';
-      return { title: title, groups: groups };
+      return { title: title, groups: groups, readingId: topic !== 'compatibility' || other ? 'extra-' + topic : '' };
     });
     extra = { topics: topics, readings: readings, partner: other };
     var box = $('extra-readings'); box.textContent = '';
@@ -420,6 +438,7 @@
         list.appendChild(item);
       });
       section.appendChild(list);
+      if (reading.readingId) appendReading(section, reading.readingId, '', '', list);
       box.appendChild(section);
     });
     if (readings.length) box.appendChild(el('p', 'disclaimer', I.EXTRA_NOTE));
@@ -430,8 +449,7 @@
     if (!res) return;
     var cand = res.candidates[state.candidateIndex];
     renderExtra(res, cand);
-    shareSlot.invalidate();
-    if (AI) resetAi(res, cand);
+    syncReadingMode();
   }
 
   function glyphCell(isStem, idx, extraCls) {
@@ -526,14 +544,13 @@
     var tb = el('tbody'); tb.appendChild(hr); tb.appendChild(gr); t.appendChild(tb);
   }
 
-  function renderInterpretation(cand) {
+  function renderInterpretation() {
     var ul = $('interpretation'); ul.textContent = '';
     var group = null;
-    I.explain(cand.chart, cand.elements, cand.relations, cand.daewoon).forEach(function (line) {
+    interpretation.forEach(function (line) {
       var li = el('li', 'interp-' + line.kind);
       if (line.title) li.appendChild(el('strong', 'interp-title', line.title));
-      li.appendChild(el('span', 'interp-text', line.text));
-      if (line.detail) li.appendChild(el('span', 'detail', line.detail));
+      appendReading(li, line.readingId, line.text, line.detail);
       if (line.kind === 'daewoonItem') {
         if (!group) {
           var gli = el('li', 'interp-daewoon-group');
@@ -549,21 +566,20 @@
     });
   }
 
-  function renderFortune(res, cand) {
-    var years = [state.fortuneYear];
-    if (state.fortuneYear + 1 <= D.MAX_YEAR) years.push(state.fortuneYear + 1);
+  function renderFortune() {
+    var years = fortuneYears();
     if (state.fortuneTab >= years.length) state.fortuneTab = 0;
     var tabs = $('fortune-tabs'); tabs.textContent = '';
     years.forEach(function (y, i) {
       var lab = el('label', 'choice');
       var inp = doc.createElement('input');
       inp.type = 'radio'; inp.name = 'fortuneTab'; inp.checked = i === state.fortuneTab;
-      inp.addEventListener('change', function () { state.fortuneTab = i; renderFortune(res, cand); });
+      inp.addEventListener('change', function () { state.fortuneTab = i; renderFortune(); });
       lab.appendChild(inp); lab.appendChild(doc.createTextNode(' ' + y + '년'));
       tabs.appendChild(lab);
     });
     var ul = $('fortune-body'); ul.textContent = '';
-    var v = fortuneView(cand, res, years[state.fortuneTab]);
+    var v = fortuneView(fortunes[state.fortuneTab]);
     if (!v.ok) { var e = el('li'); e.appendChild(el('span', 'interp-text', MESSAGES[v.code] || '운세를 계산하지 못했어요.')); ul.appendChild(e); return; }
     var li = el('li', 'interp-fortuneYear');
     var yt = el('strong', 'interp-title');
@@ -575,7 +591,7 @@
     yt.appendChild(doc.createTextNode(' '));
     yt.appendChild(el('span', 'fz-keyword', v.keyword));
     li.appendChild(yt);
-    li.appendChild(el('span', 'interp-text', v.sentences.join(' ')));
+    appendReading(li, v.readingId, v.sentences.join(' '));
     ul.appendChild(li);
     v.months.forEach(function (mo) {
       var item = el('li', 'interp-fortuneMonth');
@@ -588,7 +604,7 @@
       t.appendChild(doc.createTextNode(' '));
       t.appendChild(el('span', 'fz-keyword', mo.keyword));
       item.appendChild(t);
-      item.appendChild(el('span', 'interp-text', mo.sentences.join(' ')));
+      appendReading(item, mo.readingId, mo.sentences.join(' '));
       ul.appendChild(item);
     });
     var note = el('li', 'interp-disclaimer');
@@ -633,15 +649,15 @@
 
 
   /* 운세 화면·PDF 공용 표시 데이터 */
-  function fortuneView(cand, res, year) {
-    var r = S.getFortune(cand.chart, year, res.place.zone, cal);
+  function fortuneView(r) {
     if (!r.ok) return { ok: false, code: r.code };
     var f = r.value, w = I.fortune(f), si = D.STEM_ELEMENT[f.pillar.stemIndex];
     return {
-      ok: true, year: f.year, ganji: S.pillarText(f.pillar), elKey: D.ELEMENT_KEYS[si],
+      ok: true, year: f.year, readingId: 'year-' + f.year, ganji: S.pillarText(f.pillar), elKey: D.ELEMENT_KEYS[si],
       elName: D.ELEMENTS[si] + '(' + I.EL_SHORT[si] + ')의 해', keyword: w.yearKeyword, sentences: w.yearSentences,
       months: f.months.map(function (m, i) {
         return {
+          readingId: AI.monthReadingId(f.year, i),
           month: m.term.month + '월', term: m.term.day + '일 ' + m.term.nameKo + '(' + w.months[i].termEasy + ')',
           ganji: S.pillarText(m.pillar), keyword: w.months[i].keyword, sentences: w.months[i].sentences
         };
@@ -665,8 +681,25 @@
       var ei = isStem ? D.STEM_ELEMENT[idx] : D.BRANCH_ELEMENT[idx];
       return { ch: isStem ? D.STEMS[idx] : D.BRANCHES[idx], ko: isStem ? D.STEMS_KO[idx] : D.BRANCHES_KO[idx], el: D.ELEMENTS[ei], key: D.ELEMENT_KEYS[ei] };
     }
-    var dw = cand.daewoon, lines = I.explain(cand.chart, cand.elements, cand.relations, dw);
-    var fortunes = fortuneYears().map(function (y) { return fortuneView(cand, res, y); }).filter(function (v) { return v.ok; });
+    var dw = cand.daewoon;
+    var lines = interpretation.map(function (line) {
+      var answer = readingAnswer(line.readingId);
+      return Object.assign({}, line, { text: answer.text || line.text, detail: answer.text ? '' : line.detail, source: answer.source });
+    });
+    var fortunePages = fortunes.map(fortuneView).filter(function (v) { return v.ok; });
+    function applyFortuneAnswer(item) {
+      var answer = readingAnswer(item.readingId);
+      if (answer.text) item.sentences = [answer.text];
+      item.source = answer.source;
+    }
+    fortunePages.forEach(function (page) {
+      applyFortuneAnswer(page);
+      page.months.forEach(applyFortuneAnswer);
+    });
+    var extras = extra.readings.map(function (item) {
+      var answer = readingAnswer(item.readingId);
+      return { title: item.title, groups: answer.text ? [{ sentences: [answer.text] }] : item.groups, source: answer.source };
+    });
     var sd = res.solarDate;
     var model = {
       cover: { name: state.name, dateText: sd.year + '년 ' + sd.month + '월 ' + sd.day + '일' + (res.calendar === 'lunar' ? ' (음력으로 입력)' : ''), sexText: res.sex === 'male' ? '남성' : '여성', placeText: res.place.label },
@@ -687,19 +720,22 @@
         }),
         lines: lines.filter(function (l) { return l.kind === 'daewoonIntro' || l.kind === 'daewoonItem'; })
       },
-      fortunes: fortunes,
-      extra: extra.readings,
+      fortunes: fortunePages,
+      extra: extras,
       extraNote: I.EXTRA_NOTE,
-      ai: AI ? aiShareBlocks() : null,
-      aiTitle: AI ? aiShareTitle() : 'AI 풀이',
+      ai: isReadingAi() ? null : aiShareBlocks(),
+      aiTitle: isReadingAi() ? '' : aiShareTitle(),
       disclaimer: I.DISCLAIMER
     };
-    var f0 = fortunes[0];
+    var f0 = fortunePages[0], sections = reading.state.sections;
+    var sample = isReadingAi() && (sections[f0 && f0.readingId] || Object.values(sections)[0]);
     var summary = E.summaryText({
       name: state.name, dateText: sd.year + '.' + pad(sd.month) + '.' + pad(sd.day), sexText: model.cover.sexText, placeText: res.place.label,
       chartText: keys.map(function (k) { return S.pillarText(cand.chart[k]); }).join(' '),
       elementsText: cand.elements.counts.map(function (c, i) { return D.ELEMENTS[i] + c; }).join(' '),
-      year: f0 ? f0.year : null, yearKeyword: f0 ? f0.keyword : '', yearLine: f0 ? f0.sentences[0] : ''
+      year: f0 ? f0.year : null, yearKeyword: f0 ? f0.keyword : '', yearLine: f0 && !sample ? f0.sentences[0] : '',
+      readingSource: isReadingAi() ? (sample ? aiLabel(reading.state.provider) + ' 풀이' : '기본 풀이') : '',
+      readingLine: sample ? sample.split('\n')[0] : ''
     });
     return { model: model, summary: summary, fileName: E.pdfFileName(sd, state.name) };
   }
@@ -764,6 +800,7 @@
   function shareStatus(msg) { $('share-status').textContent = msg; }
   function modalButtons() { return Array.prototype.slice.call($('share-modal').querySelectorAll('button')); }
   function openShare() {
+    if (reading.state.busy) return;
     shareOpener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : $('share-btn');
     var m = $('share-modal');
     m.hidden = false;
@@ -893,6 +930,10 @@
   }
   /* 서비스·모델·키가 바뀌면 그 서비스를 쓰는 칸만 새로 맞춘다. */
   function refreshPanesFor(provider) {
+    if (isReadingAi()) {
+      if ($('reading-provider').value === provider) reading.reset();
+      return;
+    }
     // 받는 중인 칸도 멈추고 새 설정으로 맞춘다(이전 모델·키로 받은 답이 남지 않게).
     aiPanes.forEach(function (p) { if (p.provider === provider) p.reset(aiSnapshot); });
   }
@@ -936,6 +977,9 @@
       storeFor: aiStore, modelFor: aiModelFor, onChange: renderPane,
       makeController: function () { return typeof root.AbortController === 'function' ? new root.AbortController() : null; }
     };
+    reading = AI.makeReading(deps.fetchFn, showReading);
+    $('reading-rewrite').addEventListener('click', runReading);
+    syncReadingMode();
     aiPanes = [AI.makePane(1, deps), AI.makePane(2, deps)];
     aiPanes[0].provider = $('ai-provider-1').value || 'gpt';
     if (!$('ai-provider-2').value) $('ai-provider-2').value = 'claude';
@@ -950,6 +994,12 @@
       refreshPanesFor(p);
     }
     $('ai-model').addEventListener('change', function () { onModelChange($('ai-model').value); });
+    $('ai-model-text').addEventListener('input', function () {
+      if (isReadingAi() && settingsProvider() === $('reading-provider').value) reading.reset();
+    });
+    $('ai-key').addEventListener('input', function () {
+      if (reading.state.busy && settingsProvider() === $('reading-provider').value) reading.reset();
+    });
     $('ai-model-text').addEventListener('change', function () { onModelChange($('ai-model-text').value.trim()); });
     $('ai-key-clear').addEventListener('click', function () {
       var p = settingsProvider();
@@ -966,6 +1016,7 @@
       if (!st.setKey(k, !once)) {
         refreshAiKeyState();
         setMsg(p, st.getKey() === k ? '키는 담았지만 예전 키를 지우지 못했어요.' : '이 브라우저에서는 키를 저장할 수 없어요.');
+        if (isReadingAi()) refreshPanesFor(p);
         return;
       }
       refreshAiKeyState(); refreshPanesFor(p);
@@ -1015,34 +1066,28 @@
     });
     $('ai-btn').addEventListener('click', function () { runAi(false); });
   }
-  function aiPayload(res, cand) {
-    var ys = fortuneYears(), fs = [];
-    var annual = null;
-    ys.forEach(function (y, i) {
-      var r = S.getFortune(cand.chart, y, res.place.zone, cal);
-      if (!r.ok) return;
-      if (i === 0) annual = r.value;
-      fs.push(r.value);
-    });
-    return AI.buildPayload({
+  function aiInput(res, cand) {
+    return {
       sex: res.sex, chart: cand.chart, elements: cand.elements, relations: cand.relations,
-      daewoon: cand.daewoon, fortunes: fs, extra: { topics: extra.topics, partner: extra.partner, annual: annual }
-    });
+      daewoon: cand.daewoon,
+      fortunes: fortunes.filter(function (r) { return r.ok; }).map(function (r) { return r.value; }),
+      extra: { topics: extra.topics, partner: extra.partner, annual: fortunes[0].value }
+    };
   }
   /* 두 칸이 같은 계산값·같은 문장을 쓰도록 한 번만 만든다. */
   function makeSnapshot(res, cand) {
-    var payload = aiPayload(res, cand);
+    var payload = AI.buildPayload(aiInput(res, cand));
     return { payload: payload, messages: AI.buildMessages(payload), maxTokens: payload.extra ? 2400 : undefined };
   }
   /* 결과가 다시 그려질 때: 모든 칸의 이전 요청을 무효화하고, 저장해 둔 답이 있으면 보여 주기 */
   function resetAi(res, cand) {
-    aiSnapshot = res && cand ? makeSnapshot(res, cand) : null;
+    aiSnapshot = res && cand && !isReadingAi() ? makeSnapshot(res, cand) : null;
     aiPanes.forEach(function (p, i) { p.reset(i === 0 || $('ai-compare').checked ? aiSnapshot : null); });
   }
   function stopAiPane(n) { var p = aiPanes[n - 1]; if (p) p.stop(); }
   /* paneId가 없으면 보이는 칸 모두를 이어서 시작한다(첫 답을 기다리지 않고 동시에 진행). */
   function runAi(force, paneId) {
-    if (!state.result) return;
+    if (!state.result || isReadingAi()) return;
     if (!aiSnapshot) { var res = state.result; aiSnapshot = makeSnapshot(res, res.candidates[state.candidateIndex]); }
     var snap = aiSnapshot;
     var targets = paneId ? [aiPanes[paneId - 1]] : activePanes();
@@ -1069,6 +1114,103 @@
   function aiShareTitle() {
     var names = AI.completedAnswers(activePanes()).map(function (a) { return a.label; });
     return names.length ? 'AI 풀이 (' + names.join('·') + ')' : 'AI 풀이';
+  }
+
+  /* ---------- 계산 결과 안의 AI 풀이 ---------- */
+  var READING_STATUS = {
+    SETTINGS: 'AI 설정에서 키와 모델을 확인해 주세요.',
+    MISSING: 'AI가 쓰지 못한 항목은 기본 풀이로 보여 드려요.',
+    PARTIAL: '답이 중간에 끊겨 기본 풀이를 보여 드려요.',
+    REFUSAL: 'AI가 이번 풀이를 쓰지 않았어요. 기본 풀이를 보여 드려요.',
+    NETWORK: 'AI에 연결할 수 없어요. 기본 풀이를 보여 드려요.',
+    RATE_LIMIT: 'AI 사용 한도에 닿았어요. 기본 풀이를 보여 드려요.',
+    UNAUTHORIZED: 'AI 설정에서 키를 확인해 주세요. 기본 풀이를 보여 드려요.',
+    SERVICE: 'AI에 문제가 생겼어요. 기본 풀이를 보여 드려요.'
+  };
+  function isReadingAi() { return $('reading-ai').checked; }
+
+  function readingAnswer(id) {
+    if (!id || !isReadingAi() || !reading) return { text: '', source: '' };
+    var r = reading.state;
+    var text = r.sections[id] || '';
+    return { text: text, source: text ? aiLabel(r.provider) + ' 풀이' : r.busy ? '' : '기본 풀이' };
+  }
+
+  function appendReading(parent, id, text, detail, fallback) {
+    var body = el('span', 'interp-text', text);
+    var notes = detail ? el('span', 'detail', detail) : null;
+    parent.appendChild(body);
+    if (notes) parent.appendChild(notes);
+    if (!id) return;
+    var source = el('span', 'reading-source');
+    parent.appendChild(source);
+    body.dataset.readingId = id;
+    readingNodes.set(body, { text: text, notes: notes, source: source, fallback: fallback });
+    updateReadingNode(body);
+  }
+
+  function updateReadingNode(body) {
+    var item = readingNodes.get(body), answer = readingAnswer(body.dataset.readingId);
+    var pending = isReadingAi() && reading.state.busy && !answer.text;
+    var text = pending ? '풀이를 쓰고 있어요' : answer.text || item.text;
+    if (body.textContent !== text) body.textContent = text;
+    body.classList.toggle('reading-pending', pending);
+    body.classList.toggle('reading-copy', !!answer.text);
+    body.hidden = !!item.fallback && !pending && !answer.text;
+    if (item.notes) item.notes.hidden = pending || !!answer.text;
+    if (item.fallback) item.fallback.hidden = pending || !!answer.text;
+    if (item.source.textContent !== answer.source) item.source.textContent = answer.source;
+    item.source.hidden = !answer.source;
+  }
+
+  function showReading(r) {
+    $('result').querySelectorAll('[data-reading-id]').forEach(updateReadingNode);
+    $('share-btn').disabled = r.busy;
+    var stale = $('result').classList.contains('is-stale');
+    $('reading-rewrite').disabled = stale;
+    var message = '새 풀이를 받으려면 다시 쓰기를 눌러요.';
+    if (r.busy) message = aiLabel(r.provider) + '에서 풀이를 받고 있어요.';
+    else if (r.code) message = READING_STATUS[r.code] || READING_STATUS.SERVICE;
+    else if (r.provider) message = '풀이를 다 받았어요.';
+    else if (stale) message = '입력이 바뀌었어요. 내 사주 보기를 눌러 주세요.';
+    var status = $('reading-status');
+    if (status.textContent !== message) status.textContent = message;
+    status.title = r.model;
+    shareSlot.invalidate();
+  }
+
+  function syncReadingMode() {
+    var ai = isReadingAi();
+    $('reading-provider-wrap').hidden = !ai;
+    $('reading-toolbar').hidden = !ai;
+    $('ai-card').hidden = ai;
+    reading.reset();
+    var res = state.result;
+    if (aiPanes.length) resetAi(res, res && res.candidates[state.candidateIndex]);
+  }
+
+  function runReading() {
+    var res = state.result;
+    if (!res || !isReadingAi() || $('result').classList.contains('is-stale')) return;
+    var provider = $('reading-provider').value;
+    var key = aiStore(provider).getKey(), model = aiModelFor(provider);
+    if (!key || !model) {
+      reading.reset('SETTINGS');
+      doc.querySelector('input[name="ai-settings-provider"][value="' + provider + '"]').checked = true;
+      showSettingsFor(provider);
+      $('ai-settings').open = true;
+      return;
+    }
+    var data = aiInput(res, res.candidates[state.candidateIndex]);
+    data.extra.topics = extra.readings.filter(function (item) { return item.readingId; })
+      .map(function (item) { return item.readingId.slice(6); });
+    var ids = interpretation.map(function (line) { return line.readingId; }).filter(Boolean);
+    data.fortunes.forEach(function (f) {
+      ids.push('year-' + f.year);
+      f.months.forEach(function (m, i) { ids.push(AI.monthReadingId(f.year, i)); });
+    });
+    data.extra.topics.forEach(function (topic) { ids.push('extra-' + topic); });
+    reading.start({ provider: provider, key: key, model: model, ids: ids, messages: AI.buildReadingMessages(data, ids) });
   }
 
   function initShare() {
