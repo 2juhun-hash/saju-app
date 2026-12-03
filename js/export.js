@@ -95,6 +95,17 @@
     var s1 = section('풀이', true);
     m.interp.forEach(function (l) { item(s1, l.title ? [el('strong', null, l.title)] : null, l.text, l.detail); });
 
+    if (m.extra && m.extra.length) {
+      var sx = section('더 보고 싶은 운세', true);
+      m.extra.forEach(function (reading) {
+        sx.appendChild(el('h3', 'pdf-ai-h', reading.title));
+        reading.groups.forEach(function (group) {
+          item(sx, group.title ? [el('strong', null, group.title)] : null, group.sentences.join(' '));
+        });
+      });
+      sx.appendChild(el('p', 'pdf-note', m.extraNote));
+    }
+
     /* AI 풀이 (있을 때만) */
     if (m.ai && m.ai.length) {
       var sa = section('AI 풀이 (GPT)', true);

@@ -227,6 +227,7 @@
   /* 받침에 따른 조사 */
   function jong(w) { var c = w.charCodeAt(w.length - 1); return (c >= 0xAC00 && c <= 0xD7A3) ? ((c - 0xAC00) % 28) : 0; }
   function eun(w) { return w + (jong(w) ? '은' : '는'); }
+  function iga(w) { return w + (jong(w) ? '이' : '가'); }
   function ieyo(w) { return w + (jong(w) ? '이에요' : '예요'); }
   function pil(p) { return D.STEMS_KO[p.stemIndex] + D.BRANCHES_KO[p.branchIndex]; }
 
@@ -442,8 +443,105 @@
     return { year: f.year, yearSentences: ys, yearKeyword: M_KEYWORD[sg], months: months };
   }
 
+  /* ---------- 더 보고 싶은 운세 ---------- */
+  var EXTRA_TITLES = Object.freeze({ compatibility: '궁합', wealth: '재운', love: '사랑운', career: '관운' });
+  var EXTRA_NOTE = '옛 풀이를 빌린 이야기예요. 참고로만 봐 주세요.';
+  var PARTNER_NEEDED = '상대 정보를 넣고 궁합 보기를 눌러 주세요.';
+  var EXTRA_ELEMENTS = ['목(나무)', '화(불)', '토(흙)', '금(쇠)', '수(물)'];
+  var EXTRA_PILLARS = { year: '태어난 해', month: '태어난 달', day: '태어난 날', hour: '태어난 시각' };
+  var STEM_PAIR_LINES = {
+    same: ['두 일간(나를 뜻하는 글자)의 기운이 같아요.'],
+    generate: ['두 일간(나를 뜻하는 글자)은 생의 관계예요.', '내 기운이 상대의 힘을 북돋는다고 봐요.'],
+    generated: ['두 일간(나를 뜻하는 글자)은 생의 관계예요.', '상대의 기운이 내 힘을 북돋는다고 봐요.'],
+    control: ['두 일간(나를 뜻하는 글자)은 극의 관계예요.', '내 기운이 상대의 힘을 누른다고 봐요.'],
+    controlled: ['두 일간(나를 뜻하는 글자)은 극의 관계예요.', '상대의 기운이 내 힘을 누른다고 봐요.']
+  };
+
+  function extraGroup(title, sentences) { return { title: title, sentences: sentences }; }
+
+  function explainCompatibility(pair) {
+    if (!pair) return [extraGroup('', [PARTNER_NEEDED])];
+    var good = [], adjust = [], activity;
+    var stem = pair.dayMasterRelation;
+    var stemGroup = stem === 'control' || stem === 'controlled' ? adjust : good;
+    STEM_PAIR_LINES[stem].forEach(function (line) { stemGroup.push(line); });
+    pair.fillsSelf.forEach(function (i) { good.push('내게 적은 ' + EXTRA_ELEMENTS[i] + ' 기운을 상대가 채워 줄 수 있어요.'); });
+    pair.fillsPartner.forEach(function (i) { good.push('상대에게 적은 ' + EXTRA_ELEMENTS[i] + ' 기운을 내가 채워 줄 수 있어요.'); });
+    if (pair.dayBranchRelation === 'hap') good.push('태어난 날의 아랫글자는 육합(짝 어울림)이에요.');
+    if (pair.dayBranchRelation === 'same') good.push('태어난 날의 아랫글자가 같아요.');
+    if (pair.dayBranchRelation === 'chung') adjust.push('태어난 날의 아랫글자는 충(기운이 부딪힘)이에요.');
+    if (pair.yearBranchRelation === 'hap') good.push('두 띠는 육합(짝 어울림)이에요.');
+    if (pair.yearBranchRelation === 'samhap') good.push('두 띠는 삼합(셋이 어울리는 모임)의 같은 편이에요.');
+    if (pair.yearBranchRelation === 'same') good.push('두 사람의 띠가 같아요.');
+    if (pair.yearBranchRelation === 'chung') adjust.push('두 띠는 충(기운이 부딪힘)이에요.');
+    if (!good.length) good.push('서로 다른 생각 덕분에 새 방법을 찾을 수 있어요.');
+    adjust.push(adjust.length ? '의견이 다르면 원하는 걸 번갈아 말해 봐요.' : '서로 편한 속도가 어떤지 가끔 물어봐요.');
+    if (pair.dayBranchRelation === 'chung' || pair.yearBranchRelation === 'chung') {
+      activity = '차례를 번갈아 정하는 보드게임을 해 봐요.';
+    } else if (pair.fillsSelf.length || pair.fillsPartner.length) {
+      activity = '그림과 글을 나눠 맡아 한 장의 엽서를 만들어 봐요.';
+    } else {
+      activity = '산책하며 같은 곳에서 각자 마음에 든 걸 찾아봐요.';
+    }
+    return [extraGroup('잘 맞는 점', good), extraGroup('서로 맞춰 갈 점', adjust), extraGroup('함께 하면 좋은 활동', [activity])];
+  }
+
+  var EXTRA_GOD_NAMES = ['편재(새 살림 기회)·정재(꾸준한 살림)', '편관(어려운 일)·정관(맡은 일)', '편인(혼자 배우기)·정인(도움받기)'];
+  var EXTRA_TIPS = {
+    wealth: ['써야 할 것과 남겨 둘 것을 한 줄씩 적어 봐요.', '필요한 물건과 갖고 싶은 물건을 나눠 적어 봐요.'],
+    love: ['좋아하는 마음은 서로 편할 때 천천히 전해 봐요.', '먼저 상대가 좋아하는 이야기를 물어봐요.'],
+    career: ['맡은 일을 작은 순서로 나눠 하나씩 해 봐요.', '익숙한 일부터 맡아 보고 어려운 건 물어봐요.']
+  };
+
+  function natalSentences(data, names) {
+    var count = data.natal.length;
+    return ['볼 글자는 ' + names + ' 두 가지예요.', count ? '태어날 때 글자에 모두 ' + count + '개 있어요.' : '태어날 때 글자에는 보이지 않아요.']
+      .concat(data.natal.map(function (hit) {
+        return EXTRA_PILLARS[hit.pillar] + (hit.part === 'stem' ? ' 윗글자에 ' : ' 아랫글자에 ') + iga(hit.god) + ' 보여요.';
+      }));
+  }
+
+  function decadeSentences(data) {
+    if (!data.decades.length) return ['표에 나온 10번의 흐름에는 이 글자가 없어요.'];
+    return data.decades.map(function (it) {
+      var when = it.fromAge === null ? it.order + '번째' : it.fromAge + '~' + it.toAge + '세';
+      return when + ' 흐름에 ' + iga(it.gods.join('·')) + ' 보여요.';
+    });
+  }
+
+  function annualSentence(data) {
+    if (!data.annual) return '한 해의 글자는 확인하기 어려워요.';
+    return data.annual.year + '년에는 ' +
+      (data.annual.gods.length ? iga(data.annual.gods.join('·')) + ' 보여요.' : '이 글자가 보이지 않아요.');
+  }
+
+  function explainExtraFortune(topic, data, sex) {
+    var main = topic === 'wealth' || (topic === 'love' && sex === 'male') ? 0 : 1;
+    var groups = [
+      extraGroup('태어날 때 글자(원국)', natalSentences(data, EXTRA_GOD_NAMES[main])),
+      extraGroup('10년마다 바뀌는 흐름(대운)', decadeSentences(data)),
+      extraGroup('한 해의 흐름(세운)', [annualSentence(data)])
+    ];
+    if (topic === 'love') {
+      var blossoms = data.peachBlossoms.map(function (it) {
+        var i = D.BRANCHES.indexOf(it.branch);
+        return EXTRA_PILLARS[it.pillar] + ' 아랫글자에 ' + D.BRANCHES_KO[i] + '(' + it.branch + ')가 있어요.';
+      });
+      if (!blossoms.length) blossoms.push('자·오·묘·유 글자는 보이지 않아요.');
+      groups.push(extraGroup('사람 눈에 띄는 표시(도화)', blossoms));
+    }
+    if (data.support) {
+      groups.push(extraGroup('배움과 도움(인성)', natalSentences(data.support, EXTRA_GOD_NAMES[2])
+        .concat(decadeSentences(data.support), annualSentence(data.support))));
+    }
+    groups.push(extraGroup('', [EXTRA_TIPS[topic][data.natal.length ? 0 : 1]]));
+    return groups;
+  }
+
   App.interpret = Object.freeze({
     interpret: interpret, explain: explain, fortune: fortune, TERM_EASY: TERM_EASY, EL_SHORT: EL_SHORT, DISCLAIMER: EASY_DISCLAIMER,
+    EXTRA_TITLES: EXTRA_TITLES, EXTRA_NOTE: EXTRA_NOTE, PARTNER_NEEDED: PARTNER_NEEDED,
+    explainCompatibility: explainCompatibility, explainExtraFortune: explainExtraFortune,
     EASY_STEM: EASY_STEM, EASY_EL: EASY_EL, EASY_GOD: EASY_GOD,
     DAY_STEM: DAY_STEM, ELEMENT_HIGH: ELEMENT_HIGH, ELEMENT_ZERO: ELEMENT_ZERO, TEN_GOD_SUMMARY: TEN_GOD_SUMMARY
   });

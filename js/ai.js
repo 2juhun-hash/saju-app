@@ -4,7 +4,7 @@
   'use strict';
   var App = root.SajuApp;
   if (!App) return;
-  var D = App.data, S = App.saju;
+  var D = App.data, S = App.saju, I = App.interpret;
 
   var API = 'https://api.openai.com/v1';
   var MAX_TOKENS = 1500;
@@ -24,8 +24,7 @@
   ].join('\n');
 
   /* ---------- 요청 페이로드: 계산값만 (생년월일 원문·출생지 이름 없음) ---------- */
-  /* input: { sex, chart, elements, relations, daewoon, fortunes:[S.getFortune().value] } */
-  function buildPayload(input) {
+  function buildPillars(input) {
     var c = input.chart, rel = input.relations, keys = ['year', 'month', 'day', 'hour'];
     var pillars = {};
     keys.forEach(function (k) {
@@ -39,12 +38,22 @@
         branchTenGod: rel.pillars[k].branchGod.name
       };
     });
+    return pillars;
+  }
+
+  function elementCounts(elements) {
+    return D.ELEMENTS.reduce(function (o, name, i) { o[name] = elements.counts[i]; return o; }, {});
+  }
+
+  /* input: { sex, chart, elements, relations, daewoon, fortunes:[S.getFortune().value], extra? } */
+  function buildPayload(input) {
+    var c = input.chart, rel = input.relations;
     var ds = c.day.stemIndex, dw = input.daewoon;
-    return {
+    var payload = {
       sex: input.sex === 'male' ? '남성' : '여성',
       dayMaster: D.STEMS[ds] + '(' + D.ELEMENTS[D.STEM_ELEMENT[ds]] + ')',
-      pillars: pillars,
-      elementCounts: D.ELEMENTS.reduce(function (o, name, i) { o[name] = input.elements.counts[i]; return o; }, {}),
+      pillars: buildPillars(input),
+      elementCounts: elementCounts(input.elements),
       tenGodCounts: D.TEN_GODS.reduce(function (o, name, i) { if (rel.counts[i]) o[name] = rel.counts[i]; return o; }, {}),
       daewoon: {
         direction: dw.forward ? '순행' : '역행',
@@ -60,11 +69,48 @@
         };
       })
     };
+    if (input.extra) {
+      var topics = Object.keys(I.EXTRA_TITLES).filter(function (topic) { return input.extra.topics.includes(topic); });
+      if (topics.length) {
+        var readings = {};
+        topics.forEach(function (topic) {
+          if (topic === 'compatibility') {
+            var partner = input.extra.partner;
+            // 후보 객체에는 입력 시각을 되살릴 수 있는 값이 있으므로 필요한 계산값만 고른다.
+            readings[topic] = partner ? {
+              partner: { pillars: buildPillars(partner), elementCounts: elementCounts(partner.elements) },
+              comparison: S.compareCompatibility(input, partner)
+            } : null;
+          } else {
+            readings[topic] = S.analyzeExtraFortune(topic, input, input.sex, input.extra.annual);
+          }
+        });
+        payload.extra = { topics: topics, readings: readings };
+      }
+    }
+    return payload;
   }
 
   function buildMessages(payload) {
+    var prompt = SYSTEM_PROMPT;
+    if (payload.extra) {
+      var topics = payload.extra.topics;
+      prompt += '\n월별 뒤, 참고 안내 앞에 고른 소제목만 이 순서로 써. ' +
+        topics.map(function (topic) { return '"## ' + I.EXTRA_TITLES[topic] + '"'; }).join(', ') + '.';
+      if (topics.includes('compatibility')) {
+        prompt += payload.extra.readings.compatibility
+          ? '\n궁합은 "잘 맞는 점", "서로 맞춰 갈 점", "함께 하면 좋은 활동"으로 나눠. 점수를 매기지 마.'
+          : '\n궁합 값이 비었으면 "' + I.PARTNER_NEEDED + '"만 적어.';
+      }
+      if (topics.some(function (topic) { return topic !== 'compatibility'; })) {
+        prompt += '\n궁합 외에 고른 항목은 태어날 때 글자의 개수와 위치, 10년 흐름, 한 해 흐름을 쉬운 말로 알려 줘.';
+      }
+      if (topics.includes('love')) prompt += '\n사랑운은 도화(사람 눈에 띄는 표시)도 알려 줘.';
+      if (topics.includes('career')) prompt += '\n관운은 인성(배움과 도움)도 알려 줘.';
+      prompt += '\n부자, 결혼, 이별, 승진을 약속하거나 예고하는 문장은 쓰지 마.';
+    }
     return [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: prompt },
       { role: 'user', content: '아래는 계산된 사주 값이야. 이 값으로만 풀이해 줘.\n' + JSON.stringify(payload) }
     ];
   }
@@ -195,7 +241,7 @@
     var textAll = '';
     function attempt(tokenParam) {
       var body = { model: opt.model, messages: opt.messages, stream: true };
-      body[tokenParam] = MAX_TOKENS;
+      body[tokenParam] = opt.maxTokens || MAX_TOKENS;
       return fetchFn(API + '/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + opt.key },

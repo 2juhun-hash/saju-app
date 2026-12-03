@@ -32,7 +32,7 @@
       <form id="birth-form" class="card form" novalidate>
         <h2 class="card-title">언제, 어디서 태어났나요?</h2>
 
-        <fieldset class="field">
+        <fieldset class="field" id="field-calendar">
           <legend class="field-label">어떤 달력으로 적을까요?</legend>
           <div class="choice-row">
             <label class="choice"><input type="radio" name="calendar" value="solar" checked> 양력</label>
@@ -176,6 +176,27 @@
         <div class="table-scroll"><table class="daewoon-table" id="daewoon-table"></table></div>
       </div>
 
+      <section class="card" id="extra" aria-labelledby="extra-title">
+        <h2 class="card-title" id="extra-title">더 보고 싶은 운세</h2>
+        <div id="extra-options" class="choice-row" role="group" aria-labelledby="extra-title">
+          <label class="choice"><input type="checkbox" name="extra-topic" value="compatibility" aria-controls="partner-form"> 궁합</label>
+          <label class="choice"><input type="checkbox" name="extra-topic" value="wealth"> 재운</label>
+          <label class="choice"><input type="checkbox" name="extra-topic" value="love"> 사랑운</label>
+          <label class="choice"><input type="checkbox" name="extra-topic" value="career"> 관운</label>
+        </div>
+        <form id="partner-form" aria-labelledby="partner-title" novalidate hidden>
+          <h3 class="field-label" id="partner-title">상대가 태어난 때와 곳</h3>
+          <p class="hint">내 사주에 쓰인 계산 방법을 함께 써요.</p>
+          <p class="field-error form-error" id="partner-err-form" role="alert"></p>
+          <button type="submit" class="btn-secondary">궁합 보기</button>
+          <div id="partner-candidate-box" hidden>
+            <p class="hint" id="partner-candidate-title">태어난 시각에 따라 풀이가 달라져요.</p>
+            <div id="partner-candidate-options" class="choice-col" role="group" aria-labelledby="partner-candidate-title"></div>
+          </div>
+        </form>
+        <div id="extra-readings"></div>
+      </section>
+
       <div class="card ai-card" id="ai-card">
         <h2 class="card-title">AI 풀이<span class="title-sub">GPT</span></h2>
         <div class="choice-row">
@@ -207,7 +228,7 @@
       </div>
       <div class="card share-card">
         <button type="button" class="btn-primary" id="share-btn" aria-haspopup="dialog">결과 PDF로 받기·보내기</button>
-        <p class="hint">사주·풀이·대운·올해와 내년·12달 운세를 PDF 한 파일로 모아 줘요. 이름은 들어가지 않아요.</p>
+        <p class="hint">사주·풀이·대운·올해와 내년·12달 운세와 고른 운세를 PDF에 모아 줘요.</p>
       </div>
     </section>
   </main>

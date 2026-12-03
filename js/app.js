@@ -15,6 +15,9 @@
   } catch (e) { calError = e; }
 
   var state = { aiText: '', instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0 };
+  var partner = { instantChoice: null, result: null, candidateIndex: 0 };
+  var extra = { topics: [], readings: [], partner: null };
+  var PARTNER = 'partner-';
   var PILLAR_KEYS = ['year', 'month', 'day', 'hour'];
   var PILLAR_NAMES = { year: '연주', month: '월주', day: '일주', hour: '시주' };
 
@@ -57,7 +60,8 @@
     form.addEventListener('submit', function (ev) { ev.preventDefault(); onCalculate(); });
     form.addEventListener('input', onInputChanged);
     form.addEventListener('change', onInputChanged);
-    syncControls();
+    syncControls('');
+    initExtra();
     if (calError) showFormError(MESSAGES.DEPENDENCY_ERROR);
     initShare();
     if (AI) initAi();
@@ -68,27 +72,33 @@
     return el ? el.value : null;
   }
 
-  function syncControls() {
-    var lunar = radioValue('calendar') === 'lunar';
-    $('leap-wrap').hidden = !lunar;
-    if (!lunar) $('leap').checked = false;
-    var unknown = $('time-unknown').checked;
-    $('time').disabled = unknown; $('second').disabled = unknown;
-    var foreign = radioValue('placeKind') === 'foreign';
-    $('place-kr').hidden = foreign; $('place-foreign').hidden = !foreign;
-    var lon = $('lon-correction').checked;
-    $('eot').disabled = !lon;
+  function syncControls(prefix) {
+    var lunar = radioValue(prefix + 'calendar') === 'lunar';
+    $(prefix + 'leap-wrap').hidden = !lunar;
+    if (!lunar) $(prefix + 'leap').checked = false;
+    var unknown = $(prefix + 'time-unknown').checked;
+    $(prefix + 'time').disabled = unknown; $(prefix + 'second').disabled = unknown;
+    var foreign = radioValue(prefix + 'placeKind') === 'foreign';
+    $(prefix + 'place-kr').hidden = foreign; $(prefix + 'place-foreign').hidden = !foreign;
+    if (!prefix) $('eot').disabled = !$('lon-correction').checked;
+  }
+
+  function changesBirthInstant(target, prefix) {
+    return ['year', 'month', 'day', 'time', 'second', 'zone', 'leap', 'time-unknown'].includes(target.id.slice(prefix.length)) ||
+      target.name === prefix + 'calendar' || target.name === prefix + 'placeKind';
+  }
+
+  function clearAmbiguous(prefix, targetState) {
+    targetState.instantChoice = null;
+    $(prefix + 'ambiguous-box').hidden = true;
+    $(prefix + 'ambiguous-options').textContent = '';
   }
 
   function onInputChanged(ev) {
-    syncControls();
+    syncControls('');
     var t = ev && ev.target;
     if (t && t.name === 'ambiguousChoice') return;
-    if (t && /^(year|month|day|time|second|zone|leap|time-unknown)$/.test(t.id || '') || (t && (t.name === 'calendar' || t.name === 'placeKind'))) {
-      state.instantChoice = null;
-      $('ambiguous-box').hidden = true;
-      $('ambiguous-options').textContent = '';
-    }
+    if (t && changesBirthInstant(t, '')) clearAmbiguous('', state);
     if (state.result) {
       $('stale-note').hidden = false;
       $('result').classList.add('is-stale');
@@ -112,45 +122,38 @@
     return $(id).value.trim() === '' ? null : num(id);
   }
 
-  function collect() {
+  function collect(prefix, settings, instantChoice) {
     var errors = [];
+    function value(id) { return $(prefix + id).value.trim(); }
     var input = {
-      calendar: radioValue('calendar') === 'lunar' ? 'lunar' : 'solar',
-      date: { year: num('year'), month: num('month'), day: num('day') },
-      leap: $('leap').checked,
-      time: null, place: null, sex: radioValue('sex'), instantChoice: state.instantChoice
+      calendar: radioValue(prefix + 'calendar') === 'lunar' ? 'lunar' : 'solar',
+      date: { year: num(prefix + 'year'), month: num(prefix + 'month'), day: num(prefix + 'day') },
+      leap: $(prefix + 'leap').checked,
+      time: null, place: null, sex: radioValue(prefix + 'sex'), instantChoice: instantChoice
     };
     if (!Number.isInteger(input.date.year) || !Number.isInteger(input.date.month) || !Number.isInteger(input.date.day)) {
       errors.push({ field: 'date', message: '연·월·일을 숫자로 입력하세요.' });
     }
-    if (!$('time-unknown').checked) {
-      var tv = $('time').value;
+    if (!$(prefix + 'time-unknown').checked) {
+      var tv = value('time');
       var m = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(tv);
       if (!m) errors.push({ field: 'time', message: '출생 시각을 입력하거나 “시각 모름”을 선택하세요.' });
       else {
-        var sec = isBadInput('second') ? NaN : ($('second').value.trim() === '' ? (m[3] ? +m[3] : 0) : num('second'));
+        var sec = optNum(prefix + 'second');
+        if (sec === null) sec = m[3] ? +m[3] : 0;
         if (!Number.isInteger(sec) || sec < 0 || sec > 59) errors.push({ field: 'time', message: '초는 0~59 사이 정수입니다.' });
         input.time = { hour: +m[1], minute: +m[2], second: sec };
       }
     }
-    var fy = new Date().getFullYear();
-    if (isBadInput('fortune-year') || $('fortune-year').value.trim() !== '') fy = num('fortune-year');
-    if (!Number.isInteger(fy) || fy < D.MIN_YEAR || fy > D.MAX_YEAR) errors.push({ field: 'fortune', message: '운세 볼 해는 1900~2049 사이 숫자로 적어 주세요.' });
-    else state.fortuneYear = fy;
-    var settings = {
-      ziMode: radioValue('ziMode') === 'sameDay' ? 'sameDay' : 'nextDay',
-      longitudeCorrection: $('lon-correction').checked,
-      equationOfTime: $('lon-correction').checked && $('eot').checked
-    };
-    if (radioValue('placeKind') === 'foreign') {
-      var lonF = optNum('foreign-lon');
+    if (radioValue(prefix + 'placeKind') === 'foreign') {
+      var lonF = optNum(prefix + 'foreign-lon');
       if (lonF !== null && !isFinite(lonF)) { errors.push({ field: 'longitude', message: MESSAGES.INVALID_LONGITUDE }); lonF = null; }
-      input.place = { kind: 'foreign', label: $('foreign-label').value.trim() || $('zone').value.trim(), zone: $('zone').value.trim(), longitudeDeg: lonF };
+      input.place = { kind: 'foreign', label: value('foreign-label') || value('zone'), zone: value('zone'), longitudeDeg: lonF };
       if (!input.place.zone) errors.push({ field: 'zone', message: '시간대를 입력하세요. 예: America/New_York' });
       if (settings.longitudeCorrection && lonF === null && !errors.some(function (e) { return e.field === 'longitude'; })) errors.push({ field: 'longitude', message: '경도 보정을 쓰려면 경도를 입력하세요.' });
     } else {
-      var city = D.KR_CITIES.filter(function (c) { return c.id === $('city').value; })[0] || D.KR_CITIES[0];
-      var over = optNum('kr-lon');
+      var city = D.KR_CITIES.find(function (c) { return c.id === value('city'); }) || D.KR_CITIES[0];
+      var over = optNum(prefix + 'kr-lon');
       if (over !== null && !isFinite(over)) { errors.push({ field: 'longitude', message: MESSAGES.INVALID_LONGITUDE }); over = null; }
       input.place = { kind: 'kr', label: city.region === city.city ? city.city : city.region + ' ' + city.city, zone: D.KR_ZONE, longitudeDeg: over === null ? city.lon : over, cityLon: city.lon, overridden: over !== null };
     }
@@ -159,65 +162,80 @@
   }
 
   /* ---------- 오류 표시 ---------- */
-  function clearErrors() {
-    ['date', 'time', 'zone', 'longitude', 'sex', 'fortune', 'form'].forEach(function (f) { $('err-' + f).textContent = ''; });
-    Array.prototype.forEach.call(doc.querySelectorAll('[aria-invalid="true"]'), function (el) { el.removeAttribute('aria-invalid'); });
+  function clearErrors(prefix) {
+    var form = $(prefix ? 'partner-form' : 'birth-form');
+    form.querySelectorAll('.field-error').forEach(function (e) { e.textContent = ''; });
+    form.querySelectorAll('[aria-invalid="true"]').forEach(function (e) { e.removeAttribute('aria-invalid'); });
   }
-  function fieldFocusEl(field) {
-    if (field === 'date') return $('year');
-    if (field === 'time') return $('time');
-    if (field === 'zone') return $('zone');
-    if (field === 'longitude') return radioValue('placeKind') === 'foreign' ? $('foreign-lon') : $('kr-lon');
+  function fieldFocusEl(prefix, field) {
+    if (field === 'longitude') return $(prefix + (radioValue(prefix + 'placeKind') === 'foreign' ? 'foreign-lon' : 'kr-lon'));
+    if (field === 'sex') return doc.querySelector('input[name="' + prefix + 'sex"]');
     if (field === 'fortune') return $('fortune-year');
-    if (field === 'sex') return doc.querySelector('input[name="sex"]');
-    return null;
+    return FIELD_TARGET[field] ? $(prefix + FIELD_TARGET[field]) : null;
   }
-  function showErrors(list) {
+  function showErrors(prefix, list, focus) {
     var first = null;
     list.forEach(function (e) {
-      var box = $('err-' + (e.field || 'form')) || $('err-form');
+      var box = $(prefix + 'err-' + e.field) || $(prefix + 'err-form');
       box.textContent = box.textContent ? box.textContent + ' ' + e.message : e.message;
-      var el = fieldFocusEl(e.field);
+      var el = fieldFocusEl(prefix, e.field);
       if (el) { el.setAttribute('aria-invalid', 'true'); if (!first) first = el; }
     });
-    if (first) first.focus(); else $('err-form').scrollIntoView && $('err-form').scrollIntoView({ block: 'center' });
+    if (!focus) return;
+    if (first) first.focus(); else $(prefix + 'err-form').scrollIntoView({ block: 'center' });
   }
   function showFormError(msg) { $('err-form').textContent = msg; }
 
   /* ---------- 계산 ---------- */
   function onCalculate() {
-    clearErrors();
-    if (!cal) { showFormError(MESSAGES.DEPENDENCY_ERROR); return; }
-    var c = collect();
-    if (c.errors.length) { hideResult(); showErrors(c.errors); return; }
-    var r = S.calculateBirth(c.input, c.settings, cal);
-    if (!r.ok) {
-      hideResult();
-      if (r.code === 'TIME_AMBIGUOUS') { renderAmbiguous(r.details.candidates); }
-      var field = r.field && $('err-' + r.field) ? r.field : (r.field === 'place' ? 'form' : r.field);
-      // 국내 출생지에서는 시간대 입력칸(err-zone)이 숨겨져 있으므로 폼 공통 오류로 표시
-      if (field === 'zone' && radioValue('placeKind') !== 'foreign') field = 'form';
-      showErrors([{ field: field || 'form', message: MESSAGES[r.code] || ('계산 오류: ' + r.code) }]);
-      return;
+    var c = collect('', S.normalizeSettings({
+      ziMode: radioValue('ziMode'),
+      longitudeCorrection: $('lon-correction').checked,
+      equationOfTime: $('eot').checked
+    }), state.instantChoice);
+    var fy = optNum('fortune-year');
+    if (fy === null) fy = new Date().getFullYear();
+    if (!Number.isInteger(fy) || fy < D.MIN_YEAR || fy > D.MAX_YEAR) {
+      c.errors.push({ field: 'fortune', message: '운세 볼 해는 1900~2049 사이 숫자로 적어 주세요.' });
     }
-    state.result = r.value;
+    var r = calculateForm('', c, state, onCalculate, true);
+    if (!r) { hideResult(); return; }
+    state.fortuneYear = fy;
+    state.result = r;
     state.candidateIndex = 0;
     state.fortuneTab = 0;
+    if (partner.result && JSON.stringify(partner.result.settings) !== JSON.stringify(r.settings)) calculatePartner(false);
     renderResult(true);
   }
 
-  function renderAmbiguous(cands) {
-    var box = $('ambiguous-options');
+  function calculateForm(prefix, c, targetState, retry, focus) {
+    clearErrors(prefix);
+    if (!cal) { $(prefix + 'err-form').textContent = MESSAGES.DEPENDENCY_ERROR; return null; }
+    if (c.errors.length) { showErrors(prefix, c.errors, focus); return null; }
+    var r = S.calculateBirth(c.input, c.settings, cal);
+    if (!r.ok) {
+      if (r.code === 'TIME_AMBIGUOUS') renderAmbiguous(prefix, r.details.candidates, targetState, retry);
+      var field = r.field;
+      // 국내 출생지에서는 시간대 입력칸(err-zone)이 숨겨져 있으므로 폼 공통 오류로 표시
+      if (field === 'zone' && c.input.place.kind !== 'foreign') field = 'form';
+      showErrors(prefix, [{ field: field, message: MESSAGES[r.code] || ('계산 오류: ' + r.code) }], focus);
+      return null;
+    }
+    return r.value;
+  }
+
+  function renderAmbiguous(prefix, cands, targetState, retry) {
+    var box = $(prefix + 'ambiguous-options');
     box.textContent = '';
     cands.forEach(function (cd) {
       var lab = doc.createElement('label'); lab.className = 'choice';
-      var inp = doc.createElement('input'); inp.type = 'radio'; inp.name = 'ambiguousChoice'; inp.value = String(cd.utcMs);
-      inp.addEventListener('change', function () { state.instantChoice = cd.utcMs; onCalculate(); });
+      var inp = doc.createElement('input'); inp.type = 'radio'; inp.name = prefix + 'ambiguousChoice'; inp.value = String(cd.utcMs);
+      inp.addEventListener('change', function () { targetState.instantChoice = cd.utcMs; retry(); });
       lab.appendChild(inp);
       lab.appendChild(doc.createTextNode(' UTC ' + isoUtc(cd.utcMs) + ' (당시 오프셋 ' + fmtOffset(cd.offsetSec) + ')'));
       box.appendChild(lab);
     });
-    $('ambiguous-box').hidden = false;
+    $(prefix + 'ambiguous-box').hidden = false;
   }
 
   function hideResult() {
@@ -271,7 +289,7 @@
       $('stale-note').hidden = true;
       $('ambiguous-box').hidden = !(res.kind === 'timed' && res.candidates[0].ambiguousCandidates);
     }
-    renderCandidates(res);
+    renderCandidates('', state, function () { renderResult(false); });
     var cand = res.candidates[state.candidateIndex];
     renderChart(cand);
     $('chart-title').textContent = (cand.chart.hour ? '나의 여덟 글자' : '나의 여섯 글자');
@@ -281,19 +299,21 @@
     renderInterpretation(cand);
     renderFortune(res, cand);
     renderDetails(res, cand);
+    renderExtra(res, cand);
     if (AI) resetAi(res, cand);
   }
 
-  function renderCandidates(res) {
-    var box = $('candidate-box'), opts = $('candidate-options');
+  function renderCandidates(prefix, targetState, onChange) {
+    var res = targetState.result;
+    var box = $(prefix + 'candidate-box'), opts = $(prefix + 'candidate-options');
     opts.textContent = '';
-    if (res.kind !== 'untimed' || res.candidates.length < 2) { box.hidden = true; return; }
+    if (!res || res.kind !== 'untimed' || res.candidates.length < 2) { box.hidden = true; return; }
     box.hidden = false;
     res.candidates.forEach(function (c, i) {
       var lab = el('label', 'choice');
       var inp = doc.createElement('input');
-      inp.type = 'radio'; inp.name = 'candidate'; inp.checked = i === state.candidateIndex;
-      inp.addEventListener('change', function () { state.candidateIndex = i; renderResult(false); });
+      inp.type = 'radio'; inp.name = prefix + 'candidate'; inp.checked = i === targetState.candidateIndex;
+      inp.addEventListener('change', function () { targetState.candidateIndex = i; onChange(); });
       lab.appendChild(inp);
       var ranges = c.ranges.map(function (r) {
         var nextDay = fmtDate(r.localEnd) !== fmtDate(r.localStart);
@@ -302,6 +322,93 @@
       lab.appendChild(doc.createTextNode(' ' + [c.chart.year, c.chart.month, c.chart.day].map(S.pillarText).join(' ') + ' — ' + ranges));
       opts.appendChild(lab);
     });
+  }
+
+  /* ---------- 더 보고 싶은 운세 ---------- */
+  function initExtra() {
+    var form = $('partner-form'), before = $('partner-err-form');
+    ['calendar', 'date', 'time', 'place', 'sex'].forEach(function (name) {
+      var section = $('field-' + name).cloneNode(true);
+      // 도시 선택지는 복제하고 시간대 추천 목록은 두 폼이 공유한다.
+      section.querySelectorAll('datalist').forEach(function (e) { e.remove(); });
+      section.querySelectorAll('[id]').forEach(function (e) { e.id = PARTNER + e.id; });
+      section.querySelectorAll('[for]').forEach(function (e) { e.htmlFor = PARTNER + e.htmlFor; });
+      section.querySelectorAll('[name]').forEach(function (e) { e.name = PARTNER + e.name; });
+      section.removeAttribute('id');
+      form.insertBefore(section, before);
+    });
+    syncControls(PARTNER);
+    $('extra-options').addEventListener('change', refreshExtra);
+    form.addEventListener('submit', function (ev) { ev.preventDefault(); calculatePartner(true); });
+    form.addEventListener('input', onPartnerInput);
+    form.addEventListener('change', onPartnerInput);
+  }
+
+  function onPartnerInput(ev) {
+    var t = ev.target;
+    if (t.name === PARTNER + 'ambiguousChoice' || t.name === PARTNER + 'candidate') return;
+    syncControls(PARTNER);
+    clearErrors(PARTNER);
+    if (changesBirthInstant(t, PARTNER)) clearAmbiguous(PARTNER, partner);
+    if (!partner.result) return;
+    partner.result = null;
+    partner.candidateIndex = 0;
+    renderCandidates(PARTNER, partner, refreshExtra);
+    refreshExtra();
+  }
+
+  function calculatePartner(fromForm) {
+    var settings = state.result.settings;
+    var previous = partner.result && partner.result.candidates[partner.candidateIndex];
+    var c = collect(PARTNER, settings, partner.instantChoice);
+    partner.result = calculateForm(PARTNER, c, partner, function () { calculatePartner(true); }, fromForm);
+    partner.candidateIndex = 0;
+    if (previous && previous.key && partner.result) {
+      var index = partner.result.candidates.findIndex(function (cand) { return cand.key === previous.key; });
+      if (index !== -1) partner.candidateIndex = index;
+    }
+    renderCandidates(PARTNER, partner, refreshExtra);
+    if (fromForm) refreshExtra();
+  }
+
+  function renderExtra(res, cand) {
+    var topics = Array.from($('extra-options').querySelectorAll('input:checked'), function (input) { return input.value; });
+    var compatibility = topics.includes('compatibility');
+    var other = compatibility && partner.result ? partner.result.candidates[partner.candidateIndex] : null;
+    $('partner-form').hidden = !compatibility;
+    var annual = topics.some(function (topic) { return topic !== 'compatibility'; })
+      ? S.getFortune(cand.chart, state.fortuneYear, res.place.zone, cal).value : null;
+    var readings = topics.map(function (topic) {
+      var groups = topic === 'compatibility'
+        ? I.explainCompatibility(other ? S.compareCompatibility(cand, other) : null)
+        : I.explainExtraFortune(topic, S.analyzeExtraFortune(topic, cand, res.sex, annual), res.sex);
+      return { title: I.EXTRA_TITLES[topic], groups: groups };
+    });
+    extra = { topics: topics, readings: readings, partner: other };
+    var box = $('extra-readings'); box.textContent = '';
+    readings.forEach(function (reading) {
+      var section = el('section');
+      section.appendChild(el('h3', 'field-label', reading.title));
+      var list = el('ul', 'interpretation');
+      reading.groups.forEach(function (group) {
+        var item = el('li');
+        if (group.title) item.appendChild(el('strong', 'interp-title', group.title));
+        item.appendChild(el('span', 'interp-text', group.sentences.join(' ')));
+        list.appendChild(item);
+      });
+      section.appendChild(list);
+      box.appendChild(section);
+    });
+    if (readings.length) box.appendChild(el('p', 'disclaimer', I.EXTRA_NOTE));
+  }
+
+  function refreshExtra() {
+    var res = state.result;
+    if (!res) return;
+    var cand = res.candidates[state.candidateIndex];
+    renderExtra(res, cand);
+    shareSlot.invalidate();
+    if (AI) resetAi(res, cand);
   }
 
   function glyphCell(isStem, idx, extraCls) {
@@ -558,6 +665,8 @@
         lines: lines.filter(function (l) { return l.kind === 'daewoonIntro' || l.kind === 'daewoonItem'; })
       },
       fortunes: fortunes,
+      extra: extra.readings,
+      extraNote: I.EXTRA_NOTE,
       ai: state.aiText ? AI.parseBlocks(state.aiText) : null,
       disclaimer: I.DISCLAIMER
     };
@@ -590,8 +699,8 @@
       doc.body.appendChild(host);
       // 화면이 스크롤된 채로 그리면 html2canvas가 빈 쪽을 만들므로 맨 위로 올렸다가 되돌린다
       var sx = root.pageXOffset || 0, sy = root.pageYOffset || 0;
-      root.scrollTo(0, 0);
-      function restore() { host.remove(); root.scrollTo(sx, sy); }
+      root.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+      function restore() { host.remove(); root.scrollTo({ left: sx, top: sy, behavior: 'instant' }); }
       var ready = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
       return ready.then(function () {
         check();
@@ -599,7 +708,8 @@
         var scale = Math.max(1, Math.min(2, 14000 / (host.offsetHeight * 1.5 || 1)));
         return root.html2pdf().set({
           margin: [12, 10, 14, 10], filename: built.fileName, image: { type: 'jpeg', quality: 0.95 },
-          html2canvas: { scale: scale, useCORS: true, backgroundColor: '#ffffff', windowWidth: 718, scrollX: 0, scrollY: 0 },
+          // 복제 화면과 현재 화면의 폭을 맞춰 가운데 정렬된 PDF가 잘리지 않게 한다.
+          html2canvas: { scale: scale, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
           pagebreak: { mode: ['css', 'legacy'], before: '.pdf-break', avoid: '.pdf-avoid' }
         }).from(host.firstChild).outputPdf('blob');
@@ -677,7 +787,7 @@
     }).then(function () { shareBusy = false; $('share-modal').removeAttribute('aria-busy'); });
   }
   /* ---------- AI 풀이(GPT) ---------- */
-  var keyGuard = AI.makeGuard(), aiStore = null, aiCtl = null, aiBusy = false, aiCtx = null;   // aiCtx: { payload, key(cache) }
+  var keyGuard = AI.makeGuard(), requestGuard = AI.makeGuard(), aiStore = null, aiCtl = null, aiBusy = false;
   function aiStatus(msg) { $('ai-status').textContent = msg || ''; }
   function aiError(msg) { $('ai-error').textContent = msg || ''; }
   function aiModel() {
@@ -757,19 +867,29 @@
   }
   function aiPayload(res, cand) {
     var ys = fortuneYears(), fs = [];
-    ys.forEach(function (y) { var r = S.getFortune(cand.chart, y, res.place.zone, cal); if (r.ok) fs.push(r.value); });
-    return AI.buildPayload({ sex: res.sex, chart: cand.chart, elements: cand.elements, relations: cand.relations, daewoon: cand.daewoon, fortunes: fs });
+    var annual = null;
+    ys.forEach(function (y, i) {
+      var r = S.getFortune(cand.chart, y, res.place.zone, cal);
+      if (!r.ok) return;
+      if (i === 0) annual = r.value;
+      fs.push(r.value);
+    });
+    return AI.buildPayload({
+      sex: res.sex, chart: cand.chart, elements: cand.elements, relations: cand.relations,
+      daewoon: cand.daewoon, fortunes: fs, extra: { topics: extra.topics, partner: extra.partner, annual: annual }
+    });
   }
   /* 결과가 다시 그려질 때: 진행 중 요청 중단, 캐시가 있으면 보여 주기 */
   function resetAi(res, cand) {
+    requestGuard.next();
     if (aiCtl) { try { aiCtl.abort(); } catch (e) { /* 무시 */ } }
     aiBusy = false; aiCtl = null;
     aiError(''); aiStatus(''); state.aiText = '';
     $('ai-output').textContent = '';
     $('ai-stop').hidden = true; $('ai-btn').disabled = false;
-    try { aiCtx = { payload: aiPayload(res, cand) }; } catch (e) { aiCtx = null; }
     var hit = null;
-    if (aiCtx && aiModel()) { aiCtx.key = AI.cacheKey(aiCtx.payload, aiModel()); hit = aiStore.getCache(aiCtx.key); }
+    var model = aiModel();
+    if (model) hit = aiStore.getCache(AI.cacheKey(aiPayload(res, cand), model));
     $('ai-btn').hidden = !!hit; $('ai-refresh').hidden = !hit;
     if (hit) { state.aiText = hit; showAiText(hit); aiStatus('저장해 둔 풀이예요. 새로 받으려면 "새로 받기"를 눌러요.'); }
   }
@@ -787,27 +907,28 @@
     }
     state.aiText = ''; shareSlot.invalidate();   // 받는 동안·실패 뒤에는 이전 풀이도 PDF에 섞이지 않게
     aiBusy = true; aiCtl = typeof root.AbortController === 'function' ? new root.AbortController() : null;
-    var myCtl = aiCtl;
+    var token = requestGuard.next();
     $('ai-btn').disabled = true; $('ai-btn').hidden = false; $('ai-refresh').hidden = true; $('ai-stop').hidden = false;
     aiStatus('AI가 풀이를 쓰는 중이에요...');
     $('ai-output').textContent = '';
     AI.streamChat(root.fetch.bind(root), {
-      key: key, model: model, messages: AI.buildMessages(payload), signal: myCtl ? myCtl.signal : undefined,
-      onDelta: function (t, all) { if (aiCtl === myCtl) showAiText(all); }
+      key: key, model: model, messages: AI.buildMessages(payload), signal: aiCtl ? aiCtl.signal : undefined,
+      maxTokens: payload.extra ? 2400 : undefined,
+      onDelta: function (t, all) { if (requestGuard.isCurrent(token)) showAiText(all); }
     }).then(function (text) {
-      if (aiCtl !== myCtl) return;
+      if (!requestGuard.isCurrent(token)) return;
       state.aiText = text; showAiText(text); aiStore.setCache(ck, text); shareSlot.invalidate();
       aiStatus('다 됐어요. 참고용으로만 봐 주세요.');
       $('ai-btn').hidden = true; $('ai-refresh').hidden = false;
     }, function (e) {
-      if (aiCtl !== myCtl) return;
+      if (!requestGuard.isCurrent(token)) return;
       var partial = $('ai-output').textContent;
       state.aiText = ''; shareSlot.invalidate();
       aiError((e && e.message) || AI.ERR_TEXT.HTTP);
       aiStatus(partial ? '여기까지 받은 내용은 저장하지 않았어요. 아래 기본 풀이는 그대로예요.' : '아래 기본 풀이는 그대로 볼 수 있어요.');
       if (!partial) $('ai-output').textContent = '';
     }).then(function () {
-      if (aiCtl !== myCtl) return;
+      if (!requestGuard.isCurrent(token)) return;
       aiBusy = false; aiCtl = null; $('ai-stop').hidden = true; $('ai-btn').disabled = false;
     });
   }

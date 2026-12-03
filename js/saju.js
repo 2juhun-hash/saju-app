@@ -66,6 +66,15 @@
   }
 
   /* ---------- 오행·십신 ---------- */
+  function elementRelation(from, to) {
+    if (from === to) return 'same';
+    if (mod(from + 1, 5) === to) return 'generate';
+    if (mod(from + 2, 5) === to) return 'control';
+    if (mod(to + 2, 5) === from) return 'controlled';
+    return 'generated';
+  }
+  var GOD_GROUPS = ['same', 'generate', 'control', 'controlled', 'generated'];
+
   function pillarsOf(chart) {
     var list = [['year', chart.year], ['month', chart.month], ['day', chart.day]];
     if (chart.hour) list.push(['hour', chart.hour]);
@@ -85,12 +94,7 @@
 
   function getTenGod(dayStem, targetStem) {
     var ed = D.STEM_ELEMENT[dayStem], et = D.STEM_ELEMENT[targetStem];
-    var rel;
-    if (ed === et) rel = 0;
-    else if (mod(ed + 1, 5) === et) rel = 1;      // 일간이 생함
-    else if (mod(ed + 2, 5) === et) rel = 2;      // 일간이 극함
-    else if (mod(et + 2, 5) === ed) rel = 3;      // 대상이 일간을 극함
-    else rel = 4;                                 // 대상이 일간을 생함
+    var rel = GOD_GROUPS.indexOf(elementRelation(ed, et));
     var index = 2 * rel + ((dayStem % 2) === (targetStem % 2) ? 0 : 1);
     return { index: index, name: D.TEN_GODS[index] };
   }
@@ -307,6 +311,74 @@
     if ((a + b) % 12 === 1) return 'hap';       // 子丑·寅亥·卯戌·辰酉·巳申·午未
     return null;
   }
+
+  /* ---------- 더 보고 싶은 운세 ---------- */
+  function compareCompatibility(self, partner) {
+    function fills(receiver, giver) {
+      return receiver.elements.counts.reduce(function (list, count, i) {
+        if (count <= 1 && giver.elements.counts[i] > count) list.push(i);
+        return list;
+      }, []);
+    }
+    var a = self.chart, b = partner.chart;
+    var ay = a.year.branchIndex, by = b.year.branchIndex;
+    var yearRelation = relationOf(ay, by);
+    // 申子辰·巳酉丑·寅午戌·亥卯未: 두 띠가 같은 묶음의 서로 다른 글자인지 비교
+    if (ay !== by && ay % 4 === by % 4) yearRelation = 'samhap';
+    return {
+      dayMasterRelation: elementRelation(D.STEM_ELEMENT[a.day.stemIndex], D.STEM_ELEMENT[b.day.stemIndex]),
+      fillsSelf: fills(self, partner),
+      fillsPartner: fills(partner, self),
+      dayBranchRelation: relationOf(a.day.branchIndex, b.day.branchIndex),
+      yearBranchRelation: yearRelation
+    };
+  }
+
+  function pillarGods(dayStem, p) {
+    return { stemGod: getTenGod(dayStem, p.stemIndex), branchGod: getTenGod(dayStem, D.HIDDEN_STEMS[p.branchIndex][0]) };
+  }
+
+  function godOccurrences(candidate, annual, group) {
+    function matches(relation) {
+      return ['stem', 'branch'].filter(function (part) {
+        var god = relation[part + 'God'];
+        return god && Math.floor(god.index / 2) === group;
+      });
+    }
+    function names(relation) {
+      return matches(relation).map(function (part) { return relation[part + 'God'].name; })
+        .filter(function (name, i, all) { return all.indexOf(name) === i; });
+    }
+    var ds = candidate.chart.day.stemIndex;
+    var natal = [];
+    pillarsOf(candidate.chart).forEach(function (p) {
+      var relation = candidate.relations.pillars[p[0]];
+      matches(relation).forEach(function (part) {
+        natal.push({ pillar: p[0], part: part, god: relation[part + 'God'].name });
+      });
+    });
+    return {
+      natal: natal,
+      decades: candidate.daewoon.items.map(function (it) {
+        return { order: it.k, fromAge: it.startAge, toAge: it.endAge, gods: names(pillarGods(ds, it.pillar)) };
+      }).filter(function (it) { return it.gods.length > 0; }),
+      annual: annual ? { year: annual.year, gods: names(annual) } : null
+    };
+  }
+
+  function analyzeExtraFortune(topic, candidate, sex, annual) {
+    // 십신 인덱스의 짝: 2 = 재성, 3 = 관성, 4 = 인성
+    var group = topic === 'wealth' || (topic === 'love' && sex === 'male') ? 2 : 3;
+    var result = godOccurrences(candidate, annual, group);
+    if (topic === 'love') {
+      result.peachBlossoms = pillarsOf(candidate.chart).filter(function (p) {
+        return p[1].branchIndex % 3 === 0;  // 子·卯·午·酉
+      }).map(function (p) { return { pillar: p[0], branch: D.BRANCHES[p[1].branchIndex] }; });
+    }
+    if (topic === 'career') result.support = godOccurrences(candidate, annual, 4);
+    return result;
+  }
+
   // 한 기둥(천간·지지 본기)을 내 사주(원국)와 견준 결과
   function fortuneOfPillar(chart, elements, p) {
     var ds = chart.day.stemIndex;
@@ -314,13 +386,11 @@
       var c = elements.counts[x[1]];
       return { part: x[0], element: x[1], chartCount: c, effect: c <= 1 ? 'fill' : c >= 3 ? 'add' : 'balance' };
     });
-    return {
-      pillar: p,
-      stemGod: getTenGod(ds, p.stemIndex),
-      branchGod: getTenGod(ds, D.HIDDEN_STEMS[p.branchIndex][0]),
-      elements: es,
-      dayBranchRelation: relationOf(chart.day.branchIndex, p.branchIndex)
-    };
+    var result = pillarGods(ds, p);
+    result.pillar = p;
+    result.elements = es;
+    result.dayBranchRelation = relationOf(chart.day.branchIndex, p.branchIndex);
+    return result;
   }
 
   /* 세운(그 해 연주)과 월운(입춘 寅월 ~ 다음 해 소한 丑월). 시주가 없어도 동작 */
@@ -352,6 +422,7 @@
     getElements: getElements, getTenGod: getTenGod, getRelations: getRelations,
     startAgeFromDays: startAgeFromDays, getDaewoon: getDaewoon,
     normalizeSettings: normalizeSettings, calculateBirth: calculateBirth,
-    monthPillar: monthPillar, relationOf: relationOf, getFortune: getFortune
+    monthPillar: monthPillar, relationOf: relationOf, getFortune: getFortune,
+    compareCompatibility: compareCompatibility, analyzeExtraFortune: analyzeExtraFortune
   });
 })(globalThis);
