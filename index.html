@@ -10,16 +10,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Serif+KR:wght@400;600;700;900&display=swap">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=6">
   <script defer src="vendor/korean-lunar-calendar-0.4.0.min.js"></script>
   <script defer src="vendor/lunar-javascript-1.7.8.js"></script>
-  <script defer src="js/data.js"></script>
-  <script defer src="js/calendar.js"></script>
-  <script defer src="js/saju.js"></script>
-  <script defer src="js/interpret.js"></script>
-  <script defer src="js/ai.js"></script>
-  <script defer src="js/export.js"></script>
-  <script defer src="js/app.js"></script>
+  <script defer src="js/data.js?v=6"></script>
+  <script defer src="js/calendar.js?v=6"></script>
+  <script defer src="js/saju.js?v=6"></script>
+  <script defer src="js/interpret.js?v=6"></script>
+  <script defer src="js/ai.js?v=6"></script>
+  <script defer src="js/export.js?v=6"></script>
+  <script defer src="js/app.js?v=6"></script>
 </head>
 <body>
   <header class="site-header">
@@ -130,12 +130,13 @@
         <summary class="field-label">AI 풀이 설정</summary>
         <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요. 키는 이 브라우저에만 두고, 버튼을 누를 때만 그 AI 회사로 보내요.</p>
         <p class="hint ai-warn"><strong>주의:</strong> 저장한 키는 이 브라우저에 그대로 남아요. 여럿이 쓰는 기기에서는 아래 '이번 탭에서만 쓰기'를 켜세요. 키에는 쓸 수 있는 돈의 한도를 정해 두고, 이상하면 그 AI 회사 사이트에서 바로 없애세요.</p>
-        <label class="field-label" for="ai-settings-provider">어느 AI의 키를 넣을까요?</label>
-        <select id="ai-settings-provider">
-          <option value="gpt">GPT (OpenAI)</option>
-          <option value="claude">Claude (Anthropic)</option>
-          <option value="gemini">Gemini (Google)</option>
-        </select>
+        <fieldset class="field" id="ai-settings-provider">
+          <legend class="field-label">어느 AI의 키를 넣을까요?</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="ai-settings-provider" value="gpt" checked> GPT</label>
+            <label class="choice"><input type="radio" name="ai-settings-provider" value="claude"> Claude</label>
+          </div>
+        </fieldset>
         <label class="field-label" for="ai-key">API 키</label>
         <input type="password" id="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
         <p class="hint" id="ai-key-state">저장된 키가 없어요.</p>
@@ -218,7 +219,6 @@
               <select id="ai-provider-1" aria-labelledby="ai-title-1">
                 <option value="gpt" selected>GPT</option>
                 <option value="claude">Claude</option>
-                <option value="gemini">Gemini</option>
               </select>
             </div>
             <div class="choice-row ai-pane-actions">
@@ -235,7 +235,6 @@
               <select id="ai-provider-2" aria-labelledby="ai-title-2">
                 <option value="gpt">GPT</option>
                 <option value="claude" selected>Claude</option>
-                <option value="gemini">Gemini</option>
               </select>
             </div>
             <div class="choice-row ai-pane-actions">

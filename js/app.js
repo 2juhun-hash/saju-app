@@ -792,7 +792,7 @@
   var keyGuards = {}, aiStores = {}, settingsMsgs = {}, aiPanes = [], aiSnapshot = null, aiShareSig = '';
   function aiStore(provider) { return aiStores[provider]; }
   function aiLabel(provider) { return AI.PROVIDERS[provider].label; }
-  function settingsProvider() { return $('ai-settings-provider').value; }
+  function settingsProvider() { var r = document.querySelector('input[name="ai-settings-provider"]:checked'); return r ? r.value : 'gpt'; }
   /* 설정 안내는 AI별로 기억하고, 그 AI 설정을 볼 때만 보여 준다(다른 AI 화면을 덮지 않고, 돌아와도 남아 있게). */
   function setMsg(provider, text) {
     settingsMsgs[provider] = text || '';
@@ -906,11 +906,12 @@
     };
     aiPanes = [AI.makePane(1, deps), AI.makePane(2, deps)];
     aiPanes[0].provider = $('ai-provider-1').value || 'gpt';
+    if (!$('ai-provider-2').value) $('ai-provider-2').value = 'claude';
     aiPanes[1].provider = $('ai-provider-2').value || 'claude';
     showSettingsFor(settingsProvider());
     syncProviderChoices();
 
-    $('ai-settings-provider').addEventListener('change', function () { showSettingsFor(settingsProvider()); });
+    $('ai-settings-provider').addEventListener('change', function () { showSettingsFor(settingsProvider()); }); /* 라디오 change가 fieldset으로 올라옴 */
     function onModelChange(v) {
       var p = settingsProvider();
       setMsg(p, aiStore(p).setModel(v) ? '' : '이 브라우저에서는 모델을 저장할 수 없어요.');
