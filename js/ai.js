@@ -99,15 +99,15 @@
         topics.map(function (topic) { return '"## ' + I.EXTRA_TITLES[topic] + '"'; }).join(', ') + '.';
       if (topics.includes('compatibility')) {
         prompt += payload.extra.readings.compatibility
-          ? '\n궁합은 "잘 맞는 점", "서로 맞춰 갈 점", "함께 하면 좋은 활동"으로 나눠. 점수를 매기지 마.'
-          : '\n궁합 값이 비었으면 "' + I.PARTNER_NEEDED + '"만 적어.';
+          ? '\n"나와 잘 맞는 사이(궁합)"은 "잘 맞는 점", "서로 맞춰 갈 점", "함께 하면 좋은 활동"으로 나눠. 점수를 매기지 마.'
+          : '\n상대 값이 비었으면 "' + I.PARTNER_NEEDED + '"만 적어.';
       }
       if (topics.some(function (topic) { return topic !== 'compatibility'; })) {
-        prompt += '\n궁합 외에 고른 항목은 태어날 때 글자의 개수와 위치, 10년 흐름, 한 해 흐름을 쉬운 말로 알려 줘.';
+        prompt += '\n나머지 항목은 태어날 때 모습의 개수와 위치, 10년 흐름, 한 해 흐름을 초등학생도 알 쉬운 말로 알려 줘.';
       }
-      if (topics.includes('love')) prompt += '\n사랑운은 도화(사람 눈에 띄는 표시)도 알려 줘.';
-      if (topics.includes('career')) prompt += '\n관운은 인성(배움과 도움)도 알려 줘.';
-      prompt += '\n부자, 결혼, 이별, 승진을 약속하거나 예고하는 문장은 쓰지 마.';
+      if (topics.includes('love')) prompt += '\n"마음과 친구 운(사랑운)"은 눈에 띄는 매력 표시(도화)도 알려 줘.';
+      if (topics.includes('career')) prompt += '\n"일과 역할 운(관운)"은 배우고 도움받는 힘(인성)도 알려 줘.';
+      prompt += '\n한자 용어(재성·관성·도화·육합·충 등)는 쉬운 말로 풀고 필요하면 괄호로만 적어. 문장은 40자 이하 해요체로 써. 부자, 결혼, 이별, 승진을 약속하거나 예고하는 문장은 쓰지 마.';
     }
     return [
       { role: 'system', content: prompt },
