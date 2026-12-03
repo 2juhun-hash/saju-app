@@ -723,6 +723,7 @@
       fortunes: fortunePages,
       extra: extras,
       extraNote: I.EXTRA_NOTE,
+      readingStatus: isReadingAi() ? AI.readingCountText(readingIds(), reading.state) : '',
       ai: isReadingAi() ? null : aiShareBlocks(),
       aiTitle: isReadingAi() ? '' : aiShareTitle(),
       disclaimer: I.DISCLAIMER
@@ -755,7 +756,9 @@
     return loadHtml2pdf().then(function () {
       check();
       var host = el('div', 'pdf-host');
-      host.appendChild(E.buildPdfNode(doc, built.model));
+      var pdf = E.buildPdfNode(doc, built.model);
+      if (built.model.readingStatus) pdf.prepend(el('p', 'pdf-reading-source', built.model.readingStatus));
+      host.appendChild(pdf);
       doc.body.appendChild(host);
       // 화면이 스크롤된 채로 그리면 html2canvas가 빈 쪽을 만들므로 맨 위로 올렸다가 되돌린다
       var sx = root.pageXOffset || 0, sy = root.pageYOffset || 0;
@@ -1120,7 +1123,7 @@
   var READING_STATUS = {
     SETTINGS: 'AI 설정에서 키와 모델을 확인해 주세요.',
     MISSING: 'AI가 쓰지 못한 항목은 기본 풀이로 보여 드려요.',
-    PARTIAL: '답이 중간에 끊겨 기본 풀이를 보여 드려요.',
+    PARTIAL: '답이 중간에 끊겼어요. 빈 칸은 기본 풀이로 보여 드려요.',
     REFUSAL: 'AI가 이번 풀이를 쓰지 않았어요. 기본 풀이를 보여 드려요.',
     NETWORK: 'AI에 연결할 수 없어요. 기본 풀이를 보여 드려요.',
     RATE_LIMIT: 'AI 사용 한도에 닿았어요. 기본 풀이를 보여 드려요.',
@@ -1129,11 +1132,23 @@
   };
   function isReadingAi() { return $('reading-ai').checked; }
 
+  function readingIds() {
+    var ids = interpretation.map(function (line) { return line.readingId; }).filter(Boolean);
+    fortunes.forEach(function (entry) {
+      if (!entry.ok) return;
+      var f = entry.value;
+      ids.push('year-' + f.year);
+      f.months.forEach(function (m, i) { ids.push(AI.monthReadingId(f.year, i)); });
+    });
+    extra.readings.forEach(function (item) { if (item.readingId) ids.push(item.readingId); });
+    return ids;
+  }
+
   function readingAnswer(id) {
     if (!id || !isReadingAi() || !reading) return { text: '', source: '' };
     var r = reading.state;
     var text = r.sections[id] || '';
-    return { text: text, source: text ? aiLabel(r.provider) + ' 풀이' : r.busy ? '' : '기본 풀이' };
+    return { text: text, source: text ? aiLabel(r.provider) + ' 풀이' : r.busy ? '' : '기본' };
   }
 
   function appendReading(parent, id, text, detail, fallback) {
@@ -1169,10 +1184,11 @@
     var stale = $('result').classList.contains('is-stale');
     $('reading-rewrite').disabled = stale;
     var message = '새 풀이를 받으려면 다시 쓰기를 눌러요.';
-    if (r.busy) message = aiLabel(r.provider) + '에서 풀이를 받고 있어요.';
+    if (r.busy) message = aiLabel(r.provider) + '가 풀이를 쓰고 있어요.';
     else if (r.code) message = READING_STATUS[r.code] || READING_STATUS.SERVICE;
     else if (r.provider) message = '풀이를 다 받았어요.';
     else if (stale) message = '입력이 바뀌었어요. 내 사주 보기를 눌러 주세요.';
+    if (state.result && isReadingAi()) message = AI.readingCountText(readingIds(), r) + ' · ' + message;
     var status = $('reading-status');
     if (status.textContent !== message) status.textContent = message;
     status.title = r.model;
@@ -1204,12 +1220,7 @@
     var data = aiInput(res, res.candidates[state.candidateIndex]);
     data.extra.topics = extra.readings.filter(function (item) { return item.readingId; })
       .map(function (item) { return item.readingId.slice(6); });
-    var ids = interpretation.map(function (line) { return line.readingId; }).filter(Boolean);
-    data.fortunes.forEach(function (f) {
-      ids.push('year-' + f.year);
-      f.months.forEach(function (m, i) { ids.push(AI.monthReadingId(f.year, i)); });
-    });
-    data.extra.topics.forEach(function (topic) { ids.push('extra-' + topic); });
+    var ids = readingIds();
     reading.start({ provider: provider, key: key, model: model, ids: ids, messages: AI.buildReadingMessages(data, ids) });
   }
 

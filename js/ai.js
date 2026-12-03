@@ -149,8 +149,8 @@
     tenGod: '자주 보이는 역할',
     daewoonIntro: '오래 이어지는 흐름 소개'
   };
-  var READING_LIMITS = { gpt: 12000, claude: 16000 };
-  var READING_TIMEOUT_MS = 120000;
+  var READING_LIMITS = { gpt: 32000, claude: 32000 };
+  var READING_TIMEOUT_MS = 300000;
 
   function readingId(kind, index) {
     if (kind === 'daewoonItem') return 'daewoonItem-' + String(index + 1).padStart(2, '0');
@@ -171,6 +171,7 @@
     payload.tenGodRanking = I.rankTenGods(input.relations.counts);
     function relations(f) {
       return {
+        ganji: S.pillarText(f.pillar),
         stemGod: f.stemGod.name, branchGod: f.branchGod.name, dayBranchRelation: f.dayBranchRelation,
         elements: f.elements.map(function (e) {
           return { part: e.part, element: D.ELEMENTS[e.element], effect: e.effect };
@@ -183,7 +184,12 @@
       f.months.forEach(function (m, i) { payload.fortunes[monthReadingId(f.year, i)] = relations(m); });
     });
     payload.daewoon.items = payload.daewoon.items.map(function (item, i) {
-      return Object.assign({ id: readingId('daewoonItem', i) }, item);
+      var pillar = input.daewoon.items[i].pillar;
+      return Object.assign({
+        id: readingId('daewoonItem', i),
+        stemElement: D.ELEMENTS[D.STEM_ELEMENT[pillar.stemIndex]],
+        branchElement: D.ELEMENTS[D.BRANCH_ELEMENT[pillar.branchIndex]]
+      }, item);
     });
     var topics = ids.map(function (id) {
       return id + ' ' + (READING_TOPICS[id] || I.EXTRA_TITLES[id.slice(6)] ||
@@ -192,14 +198,18 @@
     return [
       { role: 'system', content: [
         '초등학생도 알아듣는 쉬운 해요체로 써요.',
-        '공백과 문장부호까지 한 문장에 마흔 자 이하로 써요.',
+        '문장은 마흔 자 안팎으로 짧게 쓰되, 설명에 필요하면 더 길게 써도 돼요.',
         '문장마다 줄을 바꿔요. 한자는 한글 바로 뒤 괄호 안에 써요.',
         '미래나 성격을 단정하거나 겁주지 마요.',
         '건강, 돈, 결혼, 이별, 사고, 승진을 예언하지 마요.',
         '받은 계산값만 써요. 값을 바꾸거나 빈 값을 짐작하지 마요.',
         '새로 계산하지 마요. 본문에는 숫자나 날짜를 다시 쓰지 마요.',
         '제목은 요청 순서대로 한 번씩 ## <ID> 형식으로 써요.',
-        '항목마다 한두 문장, 달마다 한 문장을 써요.',
+        '일반 항목마다 6~10문장, 달마다 4~6문장, 10년 흐름 칸마다 5~7문장으로 자세히 써요.',
+        '항목마다 받은 계산값에서 어떤 기운이나 글자를 보고 그렇게 풀이했는지 쉬운 말로 설명해요.',
+        '항목마다 생활 속 예시를 하나 이상 들어요.',
+        '항목마다 실제로 해 볼 수 있는 팁 두 가지를 담아요. “이렇게 해 보면 좋아요”처럼 권해요.',
+        '풀이 전체에서 같은 문장을 반복하지 마요.',
         '제목과 문장만 써요. 마지막 줄은 ## END로 끝내요.'
       ].join('\n') },
       { role: 'user', content: '아래 계산값을 보고 풀이를 써 주세요.\n받은 ID만 제목에 써 주세요.\n' +
@@ -208,10 +218,11 @@
   }
 
   function validReadingSentence(s) {
-    if (Array.from(s).length > 40 || !/[요죠][.!?]$/.test(s)) return false;
+    if (!s || /<\/?[a-z][^>]*>/i.test(s)) return false;
     var plain = s.replace(/([가-힣])\(\p{Script=Han}+\)/gu, '$1');
-    if (!/^[가-힣][가-힣\p{L} ,·'’()~-]*[.!?]$/u.test(plain) ||
-        /\p{Script=Han}/u.test(plain)) return false;
+    var outside = plain;
+    while (/\([^()]*\)/.test(outside)) outside = outside.replace(/\([^()]*\)/g, '');
+    if (/\p{Script=Han}/u.test(outside)) return false;
     var absolute = /반드시|무조건|틀림없이|운명이에요|정해져 있어요|피할 수 없어요/;
     var alarming = /저주|큰일 나|불행해|죽을|죽어/;
     var accidentOrIllness = /(?:사고|병)[이가에]? +(?:나요|나겠|날 거|생겨요|생길 거|걸려요|걸리겠|걸릴 거|걸리게 돼요)|사고를? +당(?:해요|하겠|할 거|하게 돼요)/;
@@ -221,20 +232,38 @@
       !lossOrBreakup.test(plain) && !otherPrediction.test(plain);
   }
 
+  function splitReadingSentences(line) {
+    // 소수점은 본문에 남기고, 문장 끝에 붙은 닫는 따옴표와 줄 끝 이모지도 함께 보존한다.
+    var marks = /(?:[!?]|(?<!\d)\.|\.(?!\d))[.!?]*[)"'’”」』]*(?:[ \p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\uFE0F\u200D]+$)?/gu;
+    var sentences = [], start = 0;
+    for (var mark of line.matchAll(marks)) {
+      var end = mark.index + mark[0].length;
+      sentences.push(line.slice(start, end).trim());
+      start = end;
+    }
+    if (start < line.length) sentences.push(line.slice(start).trim());
+    return sentences;
+  }
+
   /* 다음 제목으로 닫힌 본문만 내보낸다. 같은 ID가 다시 나오면 먼저 받은 본문도 뺀다. */
   function createReadingParser(ids) {
     var wanted = new Set(ids), seen = new Set(), sections = Object.create(null);
-    var current = '', lines = [], tail = '', ended = false, dirty = false;
+    var current = '', sentences = [], tail = '', ended = false, dirty = false;
     function line(raw) {
       if (ended) return;
       var value = raw.trim();
-      if (!/^\s*## /.test(raw)) { if (current && value) lines.push(value); return; }
-      if (current && lines.length && lines.length <= (current.startsWith('month-') ? 1 : 2) &&
-          lines.every(validReadingSentence)) {
-        sections[current] = lines.join('\n');
+      if (!/^\s*## /.test(raw)) {
+        if (!current || !value) return;
+        for (var sentence of splitReadingSentences(value)) {
+          if (validReadingSentence(sentence)) sentences.push(sentence);
+        }
+        return;
+      }
+      if (current && sentences.length) {
+        sections[current] = sentences.join('\n');
         dirty = true;
       }
-      current = ''; lines = [];
+      current = ''; sentences = [];
       var heading = /^## ([^\s#]+)$/.exec(value);
       if (!heading) return;
       var id = heading[1];
@@ -258,6 +287,13 @@
       end: function () { if (tail) { line(tail); tail = ''; } },
       sections: sections
     };
+  }
+
+  function readingCountText(ids, reading) {
+    var written = ids.filter(function (id) { return !!reading.sections[id]; }).length;
+    if (reading.busy) return '받은 칸 ' + written + ' / ' + ids.length;
+    var basic = ids.length - written;
+    return 'AI가 쓴 칸 ' + written + '개 · 기본 풀이로 채운 칸 ' + basic + '개';
   }
 
   /* 이 모드는 기존 AI 카드의 저장소와 결과 칸을 거치지 않는다. */
@@ -858,7 +894,7 @@
     createSseParser: createSseParser, createSseEventParser: createSseEventParser,
     listModels: listModels, streamChat: streamChat, parseBlocks: parseBlocks,
     readingId: readingId, monthReadingId: monthReadingId, buildReadingMessages: buildReadingMessages,
-    createReadingParser: createReadingParser, makeReading: makeReading,
+    createReadingParser: createReadingParser, readingCountText: readingCountText, makeReading: makeReading,
     makePane: makePane, completedAnswers: completedAnswers
   });
 })(globalThis);
