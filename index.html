@@ -10,16 +10,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Serif+KR:wght@400;600;700;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="stylesheet" href="css/style.css?v=7">
   <script defer src="vendor/korean-lunar-calendar-0.4.0.min.js"></script>
   <script defer src="vendor/lunar-javascript-1.7.8.js"></script>
-  <script defer src="js/data.js?v=6"></script>
-  <script defer src="js/calendar.js?v=6"></script>
-  <script defer src="js/saju.js?v=6"></script>
-  <script defer src="js/interpret.js?v=6"></script>
-  <script defer src="js/ai.js?v=6"></script>
-  <script defer src="js/export.js?v=6"></script>
-  <script defer src="js/app.js?v=6"></script>
+  <script defer src="js/data.js?v=7"></script>
+  <script defer src="js/calendar.js?v=7"></script>
+  <script defer src="js/saju.js?v=7"></script>
+  <script defer src="js/interpret.js?v=7"></script>
+  <script defer src="js/ai.js?v=7"></script>
+  <script defer src="js/export.js?v=7"></script>
+  <script defer src="js/app.js?v=7"></script>
 </head>
 <body>
   <header class="site-header">
@@ -31,6 +31,12 @@
     <div class="input-panel">
       <form id="birth-form" class="card form" novalidate>
         <h2 class="card-title">언제, 어디서 태어났나요?</h2>
+
+        <div class="field" id="field-name">
+          <label class="field-label" for="name">이름(안 적어도 돼요)</label>
+          <input type="text" id="name" maxlength="20" autocomplete="off" spellcheck="false" placeholder="예: 홍길동">
+          <p class="hint">결과 제목, PDF, 공유 글에만 써요. AI에는 보내지 않아요.</p>
+        </div>
 
         <fieldset class="field" id="field-calendar">
           <legend class="field-label">어떤 달력으로 적을까요?</legend>
@@ -153,6 +159,7 @@
     </div>
 
     <section id="result" class="result" aria-live="polite" hidden>
+      <h2 id="result-name" class="result-name" hidden></h2>
       <p id="stale-note" class="stale-note" hidden>입력이 바뀌었습니다. 다시 계산하세요.</p>
 
       <div id="candidate-box" class="card" hidden>

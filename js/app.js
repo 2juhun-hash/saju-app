@@ -14,8 +14,8 @@
     });
   } catch (e) { calError = e; }
 
-  var state = { instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0 };
-  var partner = { instantChoice: null, result: null, candidateIndex: 0 };
+  var state = { instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0, name: '' };
+  var partner = { instantChoice: null, result: null, candidateIndex: 0, name: '' };   // name: 화면·PDF 표시용(AI로 보내지 않음)
   var extra = { topics: [], readings: [], partner: null };
   var PARTNER = 'partner-';
   var PILLAR_KEYS = ['year', 'month', 'day', 'hour'];
@@ -98,6 +98,11 @@
     syncControls('');
     var t = ev && ev.target;
     if (t && t.name === 'ambiguousChoice') return;
+    if (t && t.id === 'name') {
+      // 이름은 계산에 안 쓰므로 최신 결과면 제목만 바로 바꾼다. 결과가 낡았으면 다시 계산할 때 반영(PDF·공유도 계산 당시 이름).
+      if (state.result && !$('result').classList.contains('is-stale')) { state.name = E.cleanName(t.value); renderName(); shareSlot.invalidate(); }
+      return;
+    }
     if (t && changesBirthInstant(t, '')) clearAmbiguous('', state);
     if (state.result) {
       $('stale-note').hidden = false;
@@ -201,6 +206,7 @@
     var r = calculateForm('', c, state, onCalculate, true);
     if (!r) { hideResult(); return; }
     state.fortuneYear = fy;
+    state.name = E.cleanName($('name').value);
     state.result = r;
     state.candidateIndex = 0;
     state.fortuneTab = 0;
@@ -292,6 +298,7 @@
     }
     renderCandidates('', state, function () { renderResult(false); });
     var cand = res.candidates[state.candidateIndex];
+    renderName();
     renderChart(cand);
     $('chart-title').textContent = (cand.chart.hour ? '나의 여덟 글자' : '나의 여섯 글자');
     renderElements(cand);
@@ -302,6 +309,13 @@
     renderDetails(res, cand);
     renderExtra(res, cand);
     if (AI) resetAi(res, cand);
+  }
+
+  /* 이름이 있으면 'OOO 님의 사주' 제목을 보여 준다(textContent로만 넣음). */
+  function renderName() {
+    var h = $('result-name'), title = E.titleFor(state.name);
+    h.textContent = title;
+    h.hidden = !title;
   }
 
   function renderCandidates(prefix, targetState, onChange) {
@@ -328,7 +342,7 @@
   /* ---------- 더 보고 싶은 운세 ---------- */
   function initExtra() {
     var form = $('partner-form'), before = $('partner-err-form');
-    ['calendar', 'date', 'time', 'place', 'sex'].forEach(function (name) {
+    ['name', 'calendar', 'date', 'time', 'place', 'sex'].forEach(function (name) {
       var section = $('field-' + name).cloneNode(true);
       // 도시 선택지는 복제하고 시간대 추천 목록은 두 폼이 공유한다.
       section.querySelectorAll('datalist').forEach(function (e) { e.remove(); });
@@ -348,6 +362,11 @@
   function onPartnerInput(ev) {
     var t = ev.target;
     if (t.name === PARTNER + 'ambiguousChoice' || t.name === PARTNER + 'candidate') return;
+    if (t.id === PARTNER + 'name') {   // 상대 이름은 표시만 바꾼다(계산·AI와 무관)
+      partner.name = E.cleanName(t.value);
+      if (state.result && partner.result) { renderExtra(state.result, state.result.candidates[state.candidateIndex]); shareSlot.invalidate(); }
+      return;
+    }
     syncControls(PARTNER);
     clearErrors(PARTNER);
     if (changesBirthInstant(t, PARTNER)) clearAmbiguous(PARTNER, partner);
@@ -362,6 +381,7 @@
     var settings = state.result.settings;
     var previous = partner.result && partner.result.candidates[partner.candidateIndex];
     var c = collect(PARTNER, settings, partner.instantChoice);
+    partner.name = E.cleanName($(PARTNER + 'name').value);
     partner.result = calculateForm(PARTNER, c, partner, function () { calculatePartner(true); }, fromForm);
     partner.candidateIndex = 0;
     if (previous && previous.key && partner.result) {
@@ -383,7 +403,9 @@
       var groups = topic === 'compatibility'
         ? I.explainCompatibility(other ? S.compareCompatibility(cand, other) : null)
         : I.explainExtraFortune(topic, S.analyzeExtraFortune(topic, cand, res.sex, annual), res.sex);
-      return { title: I.EXTRA_TITLES[topic], groups: groups };
+      var title = I.EXTRA_TITLES[topic];
+      if (topic === 'compatibility' && other && partner.name) title += ' · ' + partner.name + ' 님';
+      return { title: title, groups: groups };
     });
     extra = { topics: topics, readings: readings, partner: other };
     var box = $('extra-readings'); box.textContent = '';
@@ -647,7 +669,7 @@
     var fortunes = fortuneYears().map(function (y) { return fortuneView(cand, res, y); }).filter(function (v) { return v.ok; });
     var sd = res.solarDate;
     var model = {
-      cover: { dateText: sd.year + '년 ' + sd.month + '월 ' + sd.day + '일' + (res.calendar === 'lunar' ? ' (음력으로 입력)' : ''), sexText: res.sex === 'male' ? '남성' : '여성', placeText: res.place.label },
+      cover: { name: state.name, dateText: sd.year + '년 ' + sd.month + '월 ' + sd.day + '일' + (res.calendar === 'lunar' ? ' (음력으로 입력)' : ''), sexText: res.sex === 'male' ? '남성' : '여성', placeText: res.place.label },
       chart: keys.map(function (k) {
         var g = cand.relations.pillars[k];
         return { name: PILLAR_NAMES[k], stemGod: g.stemGod ? g.stemGod.name : '일간', stem: glyph(true, cand.chart[k].stemIndex), branch: glyph(false, cand.chart[k].branchIndex), branchGod: g.branchGod.name };
@@ -674,12 +696,12 @@
     };
     var f0 = fortunes[0];
     var summary = E.summaryText({
-      dateText: sd.year + '.' + pad(sd.month) + '.' + pad(sd.day), sexText: model.cover.sexText, placeText: res.place.label,
+      name: state.name, dateText: sd.year + '.' + pad(sd.month) + '.' + pad(sd.day), sexText: model.cover.sexText, placeText: res.place.label,
       chartText: keys.map(function (k) { return S.pillarText(cand.chart[k]); }).join(' '),
       elementsText: cand.elements.counts.map(function (c, i) { return D.ELEMENTS[i] + c; }).join(' '),
       year: f0 ? f0.year : null, yearKeyword: f0 ? f0.keyword : '', yearLine: f0 ? f0.sentences[0] : ''
     });
-    return { model: model, summary: summary, fileName: E.pdfFileName(sd) };
+    return { model: model, summary: summary, fileName: E.pdfFileName(sd, state.name) };
   }
 
   function loadHtml2pdf() {

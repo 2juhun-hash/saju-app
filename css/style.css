@@ -901,6 +901,17 @@ input[aria-invalid="true"], select[aria-invalid="true"] {
 }
 
 /* ---------- 결과 영역 (Result Section) ---------- */
+.result-name {
+  font-family: var(--font-serif);
+  font-size: var(--fs-card-title);
+  font-weight: 900;
+  line-height: 1.35;
+  margin: 0 0 var(--space-4);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.result-name[hidden] { display: none; }
+
 .stale-note {
   margin: 0 0 var(--space-4);
   font-weight: 600;
@@ -2125,6 +2136,7 @@ th {
   margin: 8px 0 4px;
   font-family: var(--font-hanja);
   font-size: 30px;
+  overflow-wrap: anywhere;
 }
 
 .pdf-sub {

@@ -8,23 +8,35 @@
 
   function pad(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
 
-  /* saju-YYYYMMDD.pdf (양력 생년월일) */
-  function pdfFileName(solarDate) {
-    return 'saju-' + solarDate.year + pad(solarDate.month) + pad(solarDate.day) + '.pdf';
+  /* 이름(선택): 제어·서식 문자(보이지 않는 글자) 빼고 앞뒤 공백 제거, 20자까지 */
+  var MAX_NAME = 20;
+  function cleanName(s) {
+    return Array.from(String(s == null ? '' : s).replace(/(?<!\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?)\u200d|(?!\u200d)[\p{Cc}\p{Cf}]/gu, '').trim()).slice(0, MAX_NAME).join('').trim();
+  }
+  /* 화면·PDF 제목. 이름이 없으면 빈 문자열 */
+  function titleFor(name) { name = cleanName(name); return name ? name + ' 님의 사주' : ''; }
+
+  /* saju-YYYYMMDD.pdf (양력 생년월일), 이름이 있으면 saju-이름-YYYYMMDD.pdf */
+  function pdfFileName(solarDate, name) {
+    var safe = cleanName(name).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_').replace(/^\.+/, '');
+    return 'saju-' + (safe ? safe + '-' : '') + solarDate.year + pad(solarDate.month) + pad(solarDate.day) + '.pdf';
   }
 
-  /* 문자·이메일 본문용 요약. 이름 없음. 300자 이내(넘으면 연운세 문장을 줄이고, 그래도 넘으면 …로 자른다). */
+  /* 문자·이메일 본문용 요약. 이름은 적었을 때만 머리말에. 300자 이내(넘으면 연운세 문장을 줄이고, 그래도 넘으면 …로 자른다). */
   function summaryText(m) {
-    var head = '[사주 풀이 요약]';
+    var nm = cleanName(m.name);
+    var head = nm ? '[' + nm + ' 님의 사주 풀이 요약]' : '[사주 풀이 요약]';
     var line1 = m.dateText + ' · ' + m.sexText + ' · ' + m.placeText;
     var line2 = '사주 ' + m.chartText;
     var line3 = '오행 ' + m.elementsText;
     var tail = '재미와 참고용이에요. 자세한 내용은 PDF로 확인해요.';
     var yearLine = m.year ? m.year + '년 키워드: ' + m.yearKeyword + (m.yearLine ? ' - ' + m.yearLine : '') : '';
     function join(y) { return [head, line1, line2, line3, y, tail].filter(Boolean).join('\n'); }
+    // 글자 단위(Array.from)로 세고 잘라 이모지 반쪽이 남지 않게 한다(encodeURIComponent URIError 방지).
     var s = join(yearLine);
-    if (s.length > MAX_SUMMARY && m.year) s = join(m.year + '년 키워드: ' + m.yearKeyword);
-    if (s.length > MAX_SUMMARY) s = s.slice(0, MAX_SUMMARY - 1) + '…';
+    if (Array.from(s).length > MAX_SUMMARY && m.year) s = join(m.year + '년 키워드: ' + m.yearKeyword);
+    var chars = Array.from(s);
+    if (chars.length > MAX_SUMMARY) s = chars.slice(0, MAX_SUMMARY - 1).join('') + '…';
     return s;
   }
 
@@ -40,9 +52,15 @@
 
     /* 표지 */
     var cover = el('section', 'pdf-cover');
+    var title = titleFor(m.cover.name);
     cover.appendChild(el('p', 'pdf-kicker', '사주 풀이 정리본'));
-    cover.appendChild(el('h1', 'pdf-title', m.cover.dateText));
-    cover.appendChild(el('p', 'pdf-sub', m.cover.sexText + ' · ' + m.cover.placeText));
+    if (title) {
+      cover.appendChild(el('h1', 'pdf-title', title));
+      cover.appendChild(el('p', 'pdf-sub', m.cover.dateText + ' · ' + m.cover.sexText + ' · ' + m.cover.placeText));
+    } else {
+      cover.appendChild(el('h1', 'pdf-title', m.cover.dateText));
+      cover.appendChild(el('p', 'pdf-sub', m.cover.sexText + ' · ' + m.cover.placeText));
+    }
     var tbl = el('table', 'pdf-chart');
     var thead = el('thead'), hr = el('tr');
     m.chart.forEach(function (c) { hr.appendChild(el('th', null, c.name)); });
@@ -148,5 +166,5 @@
     return root;
   }
 
-  App.exporter = Object.freeze({ pdfFileName: pdfFileName, summaryText: summaryText, buildPdfNode: buildPdfNode, MAX_SUMMARY: MAX_SUMMARY });
+  App.exporter = Object.freeze({ pdfFileName: pdfFileName, cleanName: cleanName, titleFor: titleFor, MAX_NAME: MAX_NAME, summaryText: summaryText, buildPdfNode: buildPdfNode, MAX_SUMMARY: MAX_SUMMARY });
 })(globalThis);

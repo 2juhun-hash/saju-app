@@ -105,123 +105,168 @@
 
   /* =====================================================================
    * 쉬운말 풀이 explain(): 초등학생도 알아듣는 해요체. 결과에 나온 값으로 문장을 조합한다.
-   * (위의 interpret()는 기존 형식 유지용. 화면은 explain()을 쓴다.)
+   * 한 문장 40자 이내, 옛 용어는 괄호 안에만 쓴다. (위의 interpret()는 기존 형식 유지용. 화면은 explain()을 쓴다.)
    * ===================================================================== */
-  var EASY_DISCLAIMER = '이 풀이는 재미와 참고용이에요. 앞날을 맞히거나 정해 주는 글이 아니에요. ' +
-    '건강·돈·결혼·진학 같은 큰 결정은 믿을 만한 어른과 의논해요.';
+  var EASY_DISCLAIMER = '이 풀이는 재미와 참고용이에요. 앞날을 정해 주는 글이 아니에요. ' +
+    '큰 결정은 믿을 만한 어른과 함께 의논해요.';
 
-  var EL_NAME = ['목(나무)', '화(불)', '토(흙)', '금(쇠)', '수(물)'];
+  var EL_NAME = ['나무(목)', '불(화)', '흙(토)', '쇠(금)', '물(수)'];
   var EL_SHORT = ['나무', '불', '흙', '쇠', '물'];
 
   /* 일간 10종: 이름·비유·장점3·조심2·잘 맞는 활동·응원 */
   var EASY_STEM = [
     { name: '갑목', image: '곧게 자라는 큰 나무',
-      good: ['목표를 정하면 곧게 앞으로 나아가요.', '친구들 앞에 서서 이끄는 힘이 있어요.', '정직하고 올곧은 편이에요.'],
-      care: ['한번 정하면 고집이 세 보일 수 있어요.', '굽히는 일이 어려울 때가 있어서, 남의 말도 한 번 들어 보면 좋아요.'],
-      fit: '팀을 이끄는 활동, 야외 운동, 새 일을 시작하는 활동',
-      cheer: '큰 나무는 천천히 자라도 결국 하늘에 닿아요. 지금 모습 그대로 쑥쑥 자라세요!' },
-    { name: '을목', image: '바람에 살랑이며 자라는 풀과 덩굴',
-      good: ['어떤 자리에서도 부드럽게 어울려요.', '어려운 일이 와도 방법을 바꿔 가며 해내요.', '사람 마음을 섬세하게 살펴요.'],
-      care: ['남에게 맞추다가 내 마음을 숨길 수 있어요.', '"싫어요"라고 말하는 연습이 필요할 때가 있어요.'],
-      fit: '친구 사귀기, 꽃과 식물 가꾸기, 그림·글쓰기 같은 섬세한 활동',
-      cheer: '풀은 밟혀도 다시 일어나요. 부드러움이 바로 당신의 힘이에요!' },
+      good: ['목표를 정하면 곧게 나아가요.', '앞에 서서 친구들을 이끄는 힘이 있어요.', '정직하고 올곧은 편이에요.'],
+      care: ['한번 정하면 고집이 세 보일 수 있어요.', '남의 말도 한 번 들어 보면 좋아요.'],
+      fit: '팀 이끌기, 야외 운동, 새 일 시작하기',
+      cheer: '큰 나무는 천천히 자라도 하늘에 닿아요. 지금처럼 쑥쑥 자라요!' },
+    { name: '을목', image: '바람에 살랑이는 풀과 덩굴',
+      good: ['어떤 자리에서도 부드럽게 어울려요.', '어려운 일도 방법을 바꿔 가며 해내요.', '사람 마음을 섬세하게 살펴요.'],
+      care: ['남에게 맞추다 내 마음을 숨길 수 있어요.', '"싫어요"라고 말하는 연습도 좋아요.'],
+      fit: '친구 사귀기, 식물 가꾸기, 그림 그리기',
+      cheer: '풀은 밟혀도 다시 일어나요. 부드러움이 바로 내 힘이에요!' },
     { name: '병화', image: '세상을 환하게 비추는 해님',
       good: ['있기만 해도 분위기가 밝아져요.', '마음을 솔직하게 표현해요.', '새로운 일에 신나게 뛰어들어요.'],
-      care: ['너무 빨리 달려서 쉽게 지칠 수 있어요.', '내가 주인공이 되고 싶은 마음을 잠깐 쉬어 가는 연습이 도움이 돼요.'],
-      fit: '발표, 공연, 응원단, 사람들 앞에 서는 활동',
-      cheer: '해님은 말없이 떠올라도 모두를 따뜻하게 해요. 오늘도 환하게 빛나요!' },
+      care: ['너무 빨리 달려서 쉽게 지칠 수 있어요.', '가끔은 친구에게 무대를 양보해 봐요.'],
+      fit: '발표, 공연, 응원단',
+      cheer: '해님은 말없이 떠올라도 모두를 데워요. 오늘도 환하게 빛나요!' },
     { name: '정화', image: '어둠 속에서 조용히 빛나는 촛불',
       good: ['좋아하는 것에 오래 집중해요.', '마음이 따뜻하고 정이 많아요.', '작은 부분까지 꼼꼼하게 챙겨요.'],
-      care: ['걱정이 많아져서 속으로만 끙끙댈 수 있어요.', '가까운 곳만 보지 말고 가끔 멀리 바라보면 좋아요.'],
-      fit: '만들기, 요리, 악기 연주, 조용히 몰입하는 공부',
-      cheer: '촛불 하나로도 방 안이 환해져요. 작은 빛도 충분히 소중해요!' },
+      care: ['걱정을 속으로만 끙끙 앓을 수 있어요.', '가끔은 고개를 들어 멀리 바라봐요.'],
+      fit: '만들기, 요리, 악기 연주',
+      cheer: '촛불 하나로도 방이 환해져요. 작은 빛도 정말 소중해요!' },
     { name: '무토', image: '듬직하게 서 있는 큰 산',
-      good: ['믿음직해서 친구들이 기대요.', '쉽게 흔들리지 않고 끈기가 있어요.', '여러 의견을 품어 주는 넓은 마음이 있어요.'],
-      care: ['변화가 오면 천천히 받아들여서 느려 보일 수 있어요.', '속마음을 말하지 않으면 남이 모를 수 있어요.'],
-      fit: '든든한 반장·모둠장 역할, 길게 이어 가는 공부, 등산',
-      cheer: '산은 서두르지 않아도 늘 그 자리에서 빛나요. 든든한 당신이 참 멋져요!' },
-    { name: '기토', image: '씨앗을 키워 주는 부드러운 밭의 흙',
-      good: ['사람과 일을 잘 돌보고 키워요.', '꼼꼼하고 현실적으로 계획을 세워요.', '참을성이 있고 따뜻해요.'],
-      care: ['남을 챙기느라 나를 돌보는 걸 잊을 수 있어요.', '걱정을 혼자 안고 있지 말고 나눠 보면 좋아요.'],
-      fit: '텃밭 가꾸기, 정리정돈, 친구 돕기, 계획표 만들기',
-      cheer: '좋은 흙이 있어야 꽃이 피어요. 당신의 정성이 많은 것을 자라게 해요!' },
-    { name: '경금', image: '단단한 바위와 큰 칼 같은 쇠',
-      good: ['옳고 그름이 분명하고 의리가 있어요.', '결정을 내려야 할 때 용감해요.', '한번 시작한 일은 끝까지 밀고 가요.'],
-      care: ['말이 직설적이어서 친구가 놀랄 수 있어요.', '"어떻게 말하면 부드러울까?" 한 번 더 생각해 보면 좋아요.'],
-      fit: '태권도·달리기 같은 운동, 토론, 규칙이 분명한 게임',
-      cheer: '단단한 쇠도 다듬을수록 빛나요. 곧은 마음을 마음껏 믿어 주세요!' },
-    { name: '신금', image: '반짝이는 보석과 작고 날카로운 바늘',
-      good: ['아주 작은 차이도 알아채요.', '깔끔하고 예쁘게 마무리해요.', '자기만의 기준과 멋이 있어요.'],
-      care: ['완벽하게 하고 싶어서 스스로를 몰아붙일 수 있어요.', '"이 정도면 충분히 잘했어"라고 말해 주는 연습이 필요해요.'],
-      fit: '그림·공예·디자인, 악기, 정교한 만들기',
-      cheer: '보석은 있는 그대로도 반짝여요. 조금 덜 완벽해도 당신은 충분히 빛나요!' },
+      good: ['믿음직해서 친구들이 기대요.', '쉽게 흔들리지 않고 끈기가 있어요.', '여러 의견을 품는 넓은 마음이 있어요.'],
+      care: ['변화를 천천히 받아들여 느려 보일 수 있어요.', '속마음은 말로 꺼내야 남이 알아요.'],
+      fit: '모둠장 맡기, 오래 하는 공부, 등산',
+      cheer: '산은 서두르지 않아도 늘 든든해요. 지금 모습이 참 멋져요!' },
+    { name: '기토', image: '씨앗을 키우는 부드러운 밭의 흙',
+      good: ['사람과 일을 잘 돌보고 키워요.', '꼼꼼하고 알차게 계획을 세워요.', '참을성이 있고 따뜻해요.'],
+      care: ['남을 챙기다 나를 잊을 수 있어요.', '걱정은 혼자 안지 말고 나눠 봐요.'],
+      fit: '텃밭 가꾸기, 정리하기, 계획표 만들기',
+      cheer: '좋은 흙이 있어야 꽃이 피어요. 내 정성이 많은 걸 키워요!' },
+    { name: '경금', image: '단단한 바위와 큰 쇠',
+      good: ['옳고 그름이 분명하고 의리가 있어요.', '정해야 할 때 용감하게 정해요.', '시작한 일은 끝까지 밀고 가요.'],
+      care: ['말이 곧아서 친구가 놀랄 수 있어요.', '부드럽게 말할 방법을 한 번 더 생각해요.'],
+      fit: '태권도, 달리기, 토론',
+      cheer: '단단한 쇠도 다듬을수록 빛나요. 곧은 마음을 믿어 봐요!' },
+    { name: '신금', image: '반짝이는 보석과 작은 바늘',
+      good: ['아주 작은 차이도 알아채요.', '깔끔하고 예쁘게 마무리해요.', '나만의 기준과 멋이 있어요.'],
+      care: ['완벽하려고 스스로를 몰아붙일 수 있어요.', '"이만하면 잘했어"라고 말해 줘요.'],
+      fit: '그림, 공예, 정교한 만들기',
+      cheer: '보석은 있는 그대로도 반짝여요. 덜 완벽해도 충분히 빛나요!' },
     { name: '임수', image: '넓게 흐르는 큰 강과 바다',
-      good: ['마음이 넓고 생각이 자유로워요.', '새로운 환경에도 잘 적응해요.', '여러 방법을 떠올리는 상상력이 커요.'],
-      care: ['이것저것 생각만 하다 시작이 늦을 수 있어요.', '흘러가는 방향을 정하고 한 걸음 먼저 움직여 보면 좋아요.'],
-      fit: '여행·탐험, 책 읽기, 상상 이야기 짓기, 여러 사람 사귀기',
-      cheer: '강물은 돌아가도 결국 바다에 닿아요. 당신의 속도로 흘러가면 돼요!' },
+      good: ['마음이 넓고 생각이 자유로워요.', '새로운 곳에도 잘 적응해요.', '여러 방법을 떠올리는 상상력이 커요.'],
+      care: ['생각만 하다 시작이 늦을 수 있어요.', '방향을 정하고 한 걸음 먼저 움직여 봐요.'],
+      fit: '여행, 책 읽기, 이야기 짓기',
+      cheer: '강물은 돌아가도 바다에 닿아요. 내 속도로 흘러가면 돼요!' },
     { name: '계수', image: '살며시 내리는 빗방울과 맑은 이슬',
       good: ['눈치가 빠르고 관찰을 잘해요.', '조용하지만 생각이 깊어요.', '남의 마음을 잘 느껴요.'],
-      care: ['생각이 많아서 행동이 늦어질 수 있어요.', '남의 기분을 너무 많이 느껴 지칠 땐 혼자 쉬는 시간이 필요해요.'],
-      fit: '관찰 일기, 과학 실험, 음악 듣기, 조용한 독서',
-      cheer: '이슬은 작아도 풀잎을 살려요. 조용한 당신의 마음이 누군가를 살려 줘요!' }
+      care: ['생각이 많아 행동이 늦어질 수 있어요.', '지칠 땐 혼자 쉬는 시간을 가져요.'],
+      fit: '관찰 일기, 과학 실험, 조용한 독서',
+      cheer: '이슬은 작아도 풀잎을 살려요. 조용한 마음도 큰 힘이 돼요!' }
   ];
 
-  /* 오행 5종: 많을 때 / 적을 때 / 균형 팁(많을 때, 적을 때) */
+  /* 오행 5종: 가장 많을 때 / 겉글자에 없을 때 / 균형 팁 */
   var EASY_EL = [
-    { what: '나무처럼 자라고 시작하는 힘',
-      high: '새로운 걸 시작하고 쑥쑥 크려는 힘이 아주 커요. 그래서 벌여 놓은 일이 많아지기 쉬워요.',
-      low: '새로 시작하는 힘이 살짝 조용한 편이에요. 처음 한 걸음이 조금 어렵게 느껴질 수 있어요.',
-      tipHigh: '할 일을 하나만 골라서 끝까지 마무리해 보세요. 쉬는 시간도 꼭 챙겨 보세요.',
-      tipLow: '아침에 공원이나 숲길을 걸어 보세요. 작은 화분을 키우거나 새 취미를 시작해도 좋아요.' },
-    { what: '불처럼 뜨겁고 밝게 표현하는 힘',
-      high: '마음이 뜨겁고 표현이 풍부해요. 신나면 끝까지 달리다 금방 지칠 수도 있어요.',
-      low: '마음을 겉으로 드러내는 일이 조금 서툴 수 있어요. 속에 좋은 생각이 있어도 말하지 않고 넘어가기 쉬워요.',
-      tipHigh: '숨 고르기, 조용한 음악, 일찍 자기처럼 천천히 식히는 시간을 가져요.',
-      tipLow: '하루에 한 번 오늘 느낀 걸 말이나 글로 표현해 보세요. 햇볕 쬐며 걷기도 좋아요.' },
-    { what: '흙처럼 든든하게 중심을 잡는 힘',
-      high: '믿음직하고 안정적이지만, 새로운 길보다 익숙한 길을 좋아하는 편이에요.',
-      low: '중심을 잡아 주는 힘이 약해서 마음이 이리저리 흔들릴 수 있어요.',
-      tipHigh: '가끔 안 가 본 길로 가 보거나 새로운 음식에 도전해 보세요.',
-      tipLow: '잠자는 시간, 밥 먹는 시간처럼 하루 규칙을 정해 보세요. 책상과 방도 정리해 보세요.' },
-    { what: '쇠처럼 단단하게 판단하고 정리하는 힘',
-      high: '옳고 그름을 분명히 가르고 정리하는 힘이 커요. 때로는 너무 딱딱하게 보일 수 있어요.',
-      low: '결정하고 정리하는 힘이 조금 약해요. 선택이 늦어지거나 물건이 어질러질 수 있어요.',
-      tipHigh: '기준은 지키되 "이런 방법도 있겠다" 하고 여유를 남겨 보세요. 말랑한 취미도 좋아요.',
-      tipLow: '해야 할 일에 1, 2, 3 순서를 붙여 보세요. 일주일에 한 번 서랍 정리도 해 보세요.' },
-    { what: '물처럼 생각하고 흘러가는 힘',
-      high: '생각이 깊고 상상이 풍부해요. 그만큼 걱정과 고민이 길어질 수도 있어요.',
-      low: '한 박자 쉬고 돌아보는 힘이 약해서 바쁘게만 달리기 쉬워요.',
-      tipHigh: '생각이 많을 땐 메모에 적고, 그중 오늘 할 한 가지를 바로 해 보세요.',
-      tipLow: '물을 자주 마셔 보세요. 하루에 10분은 멍하게 쉬어 보세요.' }
+    { what: '자라고 시작하는 힘',
+      high: '새로 시작하려는 힘이 잘 보여요.', low: '시작하는 힘은 조용한 편이에요.',
+      tipHigh: '하나를 골라 끝까지 마무리해 봐요.', tipLow: '숲길을 걷거나 화분을 키워 봐요.' },
+    { what: '밝게 표현하는 힘',
+      high: '마음이 뜨겁고 마음을 잘 드러내는 편이에요.', low: '마음을 겉으로 꺼내는 건 서툴 수 있어요.',
+      tipHigh: '숨 고르기와 일찍 자기로 쉬어 가요.', tipLow: '오늘 느낀 걸 한 줄씩 적어 봐요.' },
+    { what: '든든하게 중심을 잡는 힘',
+      high: '믿음직하고 차분한 모습이 잘 보여요.', low: '중심 잡는 힘은 가벼운 편이에요.',
+      tipHigh: '가끔 안 가 본 길로 걸어 봐요.', tipLow: '자는 시간, 밥 먹는 시간을 정해 봐요.' },
+    { what: '판단하고 정리하는 힘',
+      high: '옳고 그름을 또렷이 가르는 힘이 보여요.', low: '고르고 정리하는 힘은 조용한 편이에요.',
+      tipHigh: '"이런 방법도 있겠다" 하고 여유를 둬요.', tipLow: '할 일에 1, 2, 3 순서를 붙여 봐요.' },
+    { what: '생각하고 흘러가는 힘',
+      high: '생각이 깊고 상상이 풍부한 편이에요.', low: '한 박자 쉬어 가는 힘은 적은 편이에요.',
+      tipHigh: '생각이 많으면 메모하고 하나만 해 봐요.', tipLow: '하루 10분은 멍하게 쉬어 봐요.' }
   ];
 
-  /* 십신 10종: 내 주변 역할 비유 */
+  /* 십신 10종: 쉬운 역할 이름, 짧은 이름, 설명 한 문장 */
   var EASY_GOD = [
-    { role: '나와 닮은 단짝 친구', say: '나와 비슷한 힘을 가진 친구예요. 내 방식대로 해 보려는 마음, 스스로 서려는 마음과 이어져요.' },
-    { role: '같이 달리는 라이벌 친구', say: '함께 겨루며 서로 자극을 주는 친구예요. 협력도 경쟁도 하면서 힘을 키우는 모습과 이어져요.' },
-    { role: '좋아하는 걸 만들어 나눠 주는 요리사', say: '내가 즐기는 일을 차분히 이어 가며 결과물로 보여 주는 힘이에요.' },
-    { role: '"왜요?" 하고 묻는 아이디어 대장', say: '늘 하던 방식을 바꿔 보고 새로운 생각을 꺼내는 힘이에요.' },
-    { role: '여기저기 다니며 기회를 찾는 탐험가', say: '넓게 둘러보고 활동 범위를 키우려는 힘이에요.' },
-    { role: '살림을 차근차근 꾸리는 관리자', say: '계획을 세워 하나씩 쌓고 아껴 쓰는 힘이에요.' },
-    { role: '도전 과제를 내주는 엄한 코치', say: '어려운 숙제를 맡아 돌파하며 크게 자라게 하는 힘이에요.' },
-    { role: '규칙을 알려 주는 담임 선생님', say: '약속과 질서를 지키며 믿음을 쌓는 힘이에요.' },
-    { role: '남다른 걸 알려 주는 별난 박사님', say: '남과 다른 눈으로 깊이 파고드는 탐구하는 힘이에요.' },
-    { role: '따뜻하게 돌봐 주는 부모님·선생님', say: '배우고 도움을 받아들이며 마음이 든든해지는 힘이에요.' }
+    { role: '나와 닮은 단짝 친구', short: '단짝 친구', say: '내 방식대로 스스로 서려는 마음과 이어져요.' },
+    { role: '함께 달리는 라이벌 친구', short: '라이벌 친구', say: '함께 겨루며 힘을 키우는 모습과 이어져요.' },
+    { role: '좋아하는 걸 나누는 요리사', short: '요리사', say: '즐기는 일을 꾸준히 이어 가는 힘이에요.' },
+    { role: '왜냐고 묻는 아이디어 대장', short: '아이디어 대장', say: '늘 하던 방식을 바꿔 보는 힘이에요.' },
+    { role: '기회를 찾아 다니는 탐험가', short: '탐험가', say: '넓게 둘러보고 활동을 넓히는 힘이에요.' },
+    { role: '차근차근 꾸리는 살림꾼', short: '살림꾼', say: '계획을 세워 하나씩 쌓는 힘이에요.' },
+    { role: '도전 과제를 내주는 코치', short: '코치', say: '어려운 숙제를 맡아 해내 보는 힘이에요.' },
+    { role: '규칙을 알려 주는 담임 선생님', short: '담임 선생님', say: '약속과 질서를 지키며 믿음을 쌓는 힘이에요.' },
+    { role: '남다른 걸 알려 주는 박사님', short: '박사님', say: '남과 다른 눈으로 깊이 파고드는 힘이에요.' },
+    { role: '따뜻하게 돌봐 주는 어른', short: '돌봐 주는 어른', say: '배우고 도움을 받아 든든해지는 힘이에요.' }
   ];
 
-  /* 대운의 기운이 일간과 맺는 관계 (0 같음, 1 내가 낳음, 2 내가 다룸, 3 나를 다듬음, 4 나를 도움) */
+  /* 태어난 시: 위 글자 10 + 아랫글자 12(때 + 모습) */
+  var HOUR_STEM = [
+    '위 글자 갑(甲)에는 앞장서려는 마음이 담겼다고 봐요.',
+    '위 글자 을(乙)에는 두루 어울리려는 마음이 담겼다고 봐요.',
+    '위 글자 병(丙)에는 환히 드러내려는 마음이 담겼다고 봐요.',
+    '위 글자 정(丁)에는 한곳에 정성을 쏟는 마음이 담겼다고 봐요.',
+    '위 글자 무(戊)에는 든든히 버티려는 마음이 담겼다고 봐요.',
+    '위 글자 기(己)에는 곁을 돌보려는 마음이 담겼다고 봐요.',
+    '위 글자 경(庚)에는 딱 잘라 정하려는 마음이 담겼다고 봐요.',
+    '위 글자 신(辛)에는 깔끔히 다듬으려는 마음이 담겼다고 봐요.',
+    '위 글자 임(壬)에는 넓게 둘러보려는 마음이 담겼다고 봐요.',
+    '위 글자 계(癸)에는 조용히 살피려는 마음이 담겼다고 봐요.'
+  ];
+  var HOUR_BRANCH = [
+    ['아래 글자 자(子)는 쥐의 때, 깊은 밤이에요.', '조용히 생각을 키우는 모습으로 읽어요.'],
+    ['아래 글자 축(丑)은 소의 때, 새벽 전이에요.', '묵묵히 차곡차곡 쌓는 모습으로 읽어요.'],
+    ['아래 글자 인(寅)은 호랑이의 때, 이른 새벽이에요.', '먼저 일어나 길을 여는 모습으로 읽어요.'],
+    ['아래 글자 묘(卯)는 토끼의 때, 해 뜰 무렵이에요.', '새싹처럼 산뜻하게 시작하는 모습으로 읽어요.'],
+    ['아래 글자 진(辰)은 용의 때, 아침이에요.', '큰 꿈을 품고 준비하는 모습으로 읽어요.'],
+    ['아래 글자 사(巳)는 뱀의 때, 늦은 아침이에요.', '재빠르게 배우고 익히는 모습으로 읽어요.'],
+    ['아래 글자 오(午)는 말의 때, 한낮이에요.', '힘차게 움직이며 드러내는 모습으로 읽어요.'],
+    ['아래 글자 미(未)는 양의 때, 이른 오후예요.', '느긋하게 곁을 챙기는 모습으로 읽어요.'],
+    ['아래 글자 신(申)은 원숭이의 때, 늦은 오후예요.', '재치 있게 새 방법을 찾는 모습으로 읽어요.'],
+    ['아래 글자 유(酉)는 닭의 때, 해 질 무렵이에요.', '하루를 깔끔히 매듭짓는 모습으로 읽어요.'],
+    ['아래 글자 술(戌)은 개의 때, 저녁이에요.', '믿음직하게 자리를 지키는 모습으로 읽어요.'],
+    ['아래 글자 해(亥)는 돼지의 때, 밤이에요.', '넉넉히 쉬며 마음을 채우는 모습으로 읽어요.']
+  ];
+
+  /* 힘의 세기: 단계 3(0 가벼움, 1 알맞음, 2 넉넉함) + 시 기여 3 + 시각 모름 안내 2 */
+  var STRENGTH_LEVEL = [
+    ['나를 받쳐 주는 힘은 가벼운 편으로 읽어요.', '주변과 힘을 모을 때 더 편해질 수 있어요.'],
+    ['나를 받쳐 주는 힘은 알맞은 편으로 읽어요.', '혼자서도, 함께해도 편안하게 어울려요.'],
+    ['나를 받쳐 주는 힘은 넉넉한 편으로 읽어요.', '내 생각대로 밀고 가는 힘이 큰 모양이에요.']
+  ];
+  var STRENGTH_HOUR = [
+    '태어난 시에서는 힘을 보태는 곳이 안 보여요.',
+    '태어난 시에서 힘을 보태는 곳이 한 군데 보여요.',
+    '태어난 시에서 힘을 보태는 곳이 두 군데 보여요.'
+  ];
+  var STRENGTH_UNTIMED = ['시각을 몰라서 대강 짐작한 거예요.', '시각을 몰라서 지금은 하나로 정하지 않을게요.'];
+  var STRENGTH_RANGE = ['가벼운 편과 알맞은 편 사이에 걸쳐 있어요.', '알맞은 편과 넉넉한 편 사이에 걸쳐 있어요.'];
+  var STRENGTH_MONTH = [
+    '태어난 달이 나와 같은 기운이라 힘을 크게 보태요.',
+    '태어난 달이 나를 돕는 기운이라 힘을 보태요.',
+    '태어난 달은 나와 다른 기운이에요.'
+  ];
+
+  /* 계절 4: 봄 寅卯辰, 여름 巳午未, 가을 申酉戌, 겨울 亥子丑 */
+  var SEASON = [
+    { name: '봄', say: '봄은 새싹이 돋는 때라 시작하는 힘과 이어져요.' },
+    { name: '여름', say: '여름은 해가 뜨거운 때라 펼치는 힘과 이어져요.' },
+    { name: '가을', say: '가을은 열매를 거두는 때라 매듭짓는 힘과 이어져요.' },
+    { name: '겨울', say: '겨울은 씨앗이 쉬는 때라 모으는 힘과 이어져요.' }
+  ];
+
+  /* 대운의 기운이 일간과 맺는 관계 (0 같음, 1 내가 낳음, 2 내가 다룸, 3 나를 다듬음, 4 나를 도움). 같은 관계가 또 나오면 두 번째 문장을 쓴다. */
   var DW_REL = [
-    { stem: '이 기운은 나와 같은 종류예요. 친구 같은 힘이 곁에 오는 계절이에요. 나다운 모습을 단단히 하되 남과 비교는 줄여 보면 좋아요.',
-      br: '나와 비슷한 힘을 보태 줘요.' },
-    { stem: '이 기운은 내가 만들어 내는 기운이에요. 표현하고 만들고 보여 주는 활동이 어울리는 계절이에요.',
-      br: '내가 꺼내 쓰기 좋은 재료가 돼요.' },
-    { stem: '이 기운은 내가 다루는 기운이에요. 계획하고 가꾸고 챙기는 일이 눈에 띄는 계절이에요.',
-      br: '내가 챙기고 가꿀 일이 늘어나요.' },
-    { stem: '이 기운은 나를 다듬어 주는 기운이에요. 규칙과 책임, 새로운 도전을 만나기 쉬운 계절이에요. 조금 빡빡해도 크는 연습이라고 생각해 보세요.',
-      br: '나를 단련하는 숙제를 가져와요.' },
-    { stem: '이 기운은 나를 도와주는 기운이에요. 배우고 도움받기 좋은 계절이에요. 모르는 건 편하게 물어보면 좋아요.',
-      br: '나를 받쳐 주는 힘이 돼요.' }
+    { stem: ['나와 같은 기운이라 친구가 곁에 오는 때예요.', '나와 닮은 힘이 다시 곁에 머무는 때예요.'],
+      tip: ['남과 비교는 줄이고 나답게 지내요.', '내 속도를 지키며 함께 걸어 봐요.'], br: '나와 비슷한 힘을 보태 줘요.' },
+    { stem: ['내가 만들어 내는 기운이에요.', '내 솜씨가 밖으로 나오는 기운이에요.'],
+      tip: ['표현하고 만드는 활동이 어울리는 때예요.', '그리고 쓰고 만드는 일이 잘 어울려요.'], br: '내가 꺼내 쓸 재료가 돼요.' },
+    { stem: ['내가 다루고 가꾸는 기운이에요.', '내 손으로 챙기는 기운이 다시 와요.'],
+      tip: ['계획하고 챙기는 일이 눈에 띄는 때예요.', '작은 계획표를 써 보면 좋아요.'], br: '챙기고 가꿀 일과 이어져요.' },
+    { stem: ['나를 다듬어 주는 기운이에요.', '나를 단단하게 하는 기운이 다시 와요.'],
+      tip: ['규칙과 새 도전을 만나기 쉬운 때로 봐요.', '조금 빡빡해도 크는 연습으로 여겨 봐요.'], br: '나를 튼튼하게 키우는 숙제와 이어져요.' },
+    { stem: ['나를 도와주는 기운이에요.', '나를 감싸 주는 기운이 다시 와요.'],
+      tip: ['배우고 도움받기 좋은 때로 봐요.', '모르는 건 편하게 물어봐요.'], br: '나를 받쳐 주는 힘이 돼요.' }
   ];
 
   /* 받침에 따른 조사 */
@@ -230,8 +275,64 @@
   function iga(w) { return w + (jong(w) ? '이' : '가'); }
   function ieyo(w) { return w + (jong(w) ? '이에요' : '예요'); }
   function pil(p) { return D.STEMS_KO[p.stemIndex] + D.BRANCHES_KO[p.branchIndex]; }
+  function S_text(p) { return D.STEMS[p.stemIndex] + D.BRANCHES[p.branchIndex]; }
+  /* 한글 이름(한자) + 한글 이름 받침에 맞춘 조사 */
+  function hz(ko, hanja, withJong, noJong) { return ko + '(' + hanja + ')' + (jong(ko) ? withJong : noJong); }
+  function pilHz(p, a, b) { return hz(pil(p), S_text(p), a, b); }
+  function godHz(i, a, b) { return hz(EASY_GOD[i].role, D.TEN_GODS[i], a, b); }
 
-  /* 한자 용어를 처음 쓸 때만 쉬운 설명을 붙인다 */
+  /* ---------- 설계(basic-design.md) 계산 도우미 ---------- */
+  /* 힘의 세기: 달 점수(같음 3·도움 2) + 뿌리(아랫글자 겉 오행 또는 숨은 보조 글자에 내 오행, 자리당 1) + 해·달·시 윗글자(같음·도움 자리당 1) */
+  function getDayStrength(chart) {
+    var e = D.STEM_ELEMENT[chart.day.stemIndex], p = (e + 4) % 5;
+    function rootOf(pl) {
+      if (!pl) return 0;
+      var b = pl.branchIndex;
+      if (D.BRANCH_ELEMENT[b] === e) return 1;
+      return D.HIDDEN_STEMS[b].slice(1).some(function (s) { return D.STEM_ELEMENT[s] === e; }) ? 1 : 0;
+    }
+    function stemOf(pl) {
+      if (!pl) return 0;
+      var se = D.STEM_ELEMENT[pl.stemIndex];
+      return se === e || se === p ? 1 : 0;
+    }
+    var me = D.BRANCH_ELEMENT[chart.month.branchIndex];
+    var month = me === e ? 3 : (me === p ? 2 : 0);
+    var roots = rootOf(chart.year) + rootOf(chart.month) + rootOf(chart.day);
+    var stems = stemOf(chart.year) + stemOf(chart.month);
+    var base = month + roots + stems;
+    var hourPoints = chart.hour ? rootOf(chart.hour) + stemOf(chart.hour) : null;
+    var score = chart.hour ? base + hourPoints : null;
+    var range = chart.hour ? [score, score] : [base, base + 2];
+    var lo = strengthLevel(range[0]), hi = strengthLevel(range[1]);
+    return {
+      score: score, level: lo === hi ? lo : null, range: range, hourPoints: hourPoints,
+      month: month, roots: roots + (chart.hour ? rootOf(chart.hour) : 0), stems: stems + (chart.hour ? stemOf(chart.hour) : 0)
+    };
+  }
+  function strengthLevel(n) { return n <= 2 ? 0 : (n <= 5 ? 1 : 2); }
+  /* 0 봄, 1 여름, 2 가을, 3 겨울 */
+  function getBirthSeason(branchIndex) {
+    if (branchIndex >= 2 && branchIndex <= 4) return 0;
+    if (branchIndex >= 5 && branchIndex <= 7) return 1;
+    if (branchIndex >= 8 && branchIndex <= 10) return 2;
+    return 3;
+  }
+  /* 가장 많은 오행(동률 전부)과 0개인 오행 전부 */
+  function getElementExtremes(counts) {
+    if (!Array.isArray(counts) || counts.length !== 5) return { max: [], zero: [], maxCount: 0 };
+    var m = Math.max.apply(null, counts);
+    var max = [], zero = [];
+    counts.forEach(function (n, i) { if (m > 0 && n === m) max.push(i); if (n === 0) zero.push(i); });
+    return { max: max, zero: zero, maxCount: m };
+  }
+  /* 십신: 양수만, 횟수 내림차순, 같으면 인덱스 오름차순 */
+  function rankTenGods(counts) {
+    return (counts || []).map(function (n, i) { return { index: i, name: D.TEN_GODS[i], count: n }; })
+      .filter(function (t) { return t.count > 0; })
+      .sort(function (a, b) { return b.count - a.count || a.index - b.index; });
+  }
+
   function explain(chart, elements, relations, daewoon) {
     var out = [];
     function add(kind, title, text, detail) { out.push({ kind: kind, title: title, text: text, detail: detail || '' }); }
@@ -240,95 +341,128 @@
       return out;
     }
     var ds = chart.day.stemIndex, de = D.STEM_ELEMENT[ds], st = EASY_STEM[ds];
-    var names = [['year', '해', '태어난 해'], ['month', '달', '태어난 달'], ['day', '날', '태어난 날'], ['hour', '시', '태어난 시']]
+    var names = [['year', '해'], ['month', '달'], ['day', '날'], ['hour', '시']]
       .filter(function (n) { return chart[n[0]]; });
     var nChars = names.length * 2;
     var nKo = nChars === 8 ? '여덟' : (nChars === 6 ? '여섯' : String(nChars));
 
     add('intro', '사주가 뭐예요?',
-      '사주는 태어난 해, 달, 날, 시로 나를 살펴보는 옛 이야기예요.',
+      '사주는 태어난 해·달·날·시로 나를 살펴보는 옛 이야기예요.',
       '기둥마다 글자가 두 개씩, 모두 ' + nChars + '글자예요. ' +
       '위 글자는 하늘의 기운(천간)이에요. 아래 글자는 땅의 기운(지지)이에요. ' +
-      '사주는 자연에 빗대어 성격을 알아보는 옛 이야기예요. ' +
-      '정답을 알려 주는 게 아니라 나를 돌아보는 재미있는 거울로 봐 주세요.');
+      '정답이 아니라 나를 돌아보는 거울로 봐 주세요.');
 
     add('myFour', '내 사주 ' + nKo + ' 글자',
-      '태어난 ' + names.map(function (n) { return n[1]; }).join('·') + '의 글자는 차례대로 ' +
+      '태어난 ' + names.map(function (n) { return n[1]; }).join('·') + '의 글자는 ' +
         ieyo(names.map(function (n) { return pil(chart[n[0]]); }).join(', ')) + '.' +
         (chart.hour ? '' : ' 태어난 시를 몰라서 세 기둥만 봤어요.'),
-      '이 글자들을 한자로는 ' + names.map(function (n) { return S_text(chart[n[0]]); }).join(' · ') + '라고 써요.');
+      '한자로는 ' + names.map(function (n) { return pil(chart[n[0]]) + '(' + S_text(chart[n[0]]) + ')'; }).join(', ') + '예요.');
 
-    add('dayStem', '나를 나타내는 글자',
-      '내 사주에서 "나"를 나타내는 글자(일간)는 ' + D.STEMS_KO[ds] + '(' + D.STEMS[ds] + ')' + (jong(D.STEMS_KO[ds]) ? '이에요.' : '예요.') +
-      ' 이 글자의 이름은 ' + ieyo(st.name) + '. "' + st.image + '"에 비유해요.',
-      '오행으로는 ' + EL_NAME[de] + ' 기운이에요. 태어난 날의 위 글자(하늘의 기운)가 바로 일간이에요. 사주 풀이는 이 글자에서 시작해요.');
+    add('dayStem', '나를 나타내는 글자(일간)',
+      '나를 나타내는 글자는 ' + hz(D.STEMS_KO[ds], D.STEMS[ds], '이에요.', '예요.') +
+      ' 이름은 ' + ieyo(st.name) + '. "' + st.image + '"에 빗대요.',
+      '태어난 날의 위 글자가 바로 나를 나타내요. 이 글자는 ' + EL_NAME[de] + ' 기운이에요. 풀이는 이 글자에서 시작해요.');
+
+    /* 태어난 시가 보여 주는 모습 (시각을 모르면 생략) */
+    if (chart.hour) {
+      var h = chart.hour;
+      add('birthHour', '태어난 시가 보여 주는 모습',
+        '태어난 시의 글자는 ' + pilHz(h, '이에요.', '예요.') + ' ' + HOUR_STEM[h.stemIndex] + ' ' +
+          HOUR_BRANCH[h.branchIndex][0] + ' ' + HOUR_BRANCH[h.branchIndex][1],
+        '태어난 시는 속마음과 바라는 모습을 볼 때 살펴봐요.');
+    }
+
+    /* 나를 받쳐 주는 힘 */
+    var sg = getDayStrength(chart), sText;
+    if (chart.hour) {
+      sText = STRENGTH_LEVEL[sg.level].concat(STRENGTH_HOUR[sg.hourPoints]).join(' ');
+    } else if (sg.level !== null) {
+      sText = [STRENGTH_LEVEL[sg.level][0], STRENGTH_UNTIMED[0], STRENGTH_LEVEL[sg.level][1]].join(' ');
+    } else {
+      sText = [STRENGTH_UNTIMED[1], STRENGTH_RANGE[strengthLevel(sg.range[0])], '태어난 시를 알면 더 또렷하게 볼 수 있어요.'].join(' ');
+    }
+    add('dayStrength', '나를 받쳐 주는 힘(신강·신약)', sText,
+      STRENGTH_MONTH[sg.month === 3 ? 0 : (sg.month === 2 ? 1 : 2)] + ' ' +
+      (sg.roots ? '아래 글자 중 나와 통하는 곳은 ' + sg.roots + '군데예요.' : '아래 글자 중 나와 통하는 곳은 안 보여요.') + ' ' +
+      (sg.stems ? '다른 위 글자 중 나를 돕는 곳은 ' + sg.stems + '군데예요.' : '다른 위 글자 중 나를 돕는 곳은 안 보여요.') +
+      ' 힘이 크든 작든 좋고 나쁨은 없어요.');
+
+    /* 태어난 달의 계절 */
+    var mb = chart.month.branchIndex, se = SEASON[getBirthSeason(mb)];
+    add('birthSeason', '태어난 달의 계절',
+      '태어난 달의 아래 글자 ' + hz(D.BRANCHES_KO[mb], D.BRANCHES[mb], '은', '는') + ' ' + se.name + '을 가리켜요. ' + se.say,
+      '사주의 달은 달력의 달과 조금 달라요. 계절의 마디(절기)로 달을 나눠요.');
+
     add('dayStemGood', st.name + '의 장점 세 가지', st.good.join(' '), '');
-    add('dayStemCare', '이런 점은 살짝 조심해요', st.care.join(' '), '');
-    add('dayStemFit', '잘 맞는 활동', '이런 활동이 잘 어울린다고 봐요. ' + st.fit + '.', '');
+    add('dayStemCare', '살짝 조심할 점', st.care.join(' '), '');
+    add('dayStemFit', '잘 맞는 활동', st.fit + ' 같은 활동이 잘 어울려요.', '');
     add('dayStemCheer', '응원 한마디', st.cheer, '');
 
-    /* 오행 */
-    var c = elements.counts, high = [], zero = [];
+    /* 다섯 기운 */
+    var c = elements.counts;
     var hasCounts = Array.isArray(c) && c.length === 5 && c.some(function (n) { return n > 0; });
-    var dist = hasCounts ? c.map(function (n, i) { return EL_SHORT[i] + ' ' + n + '개'; }).join(', ') : '';
-    if (hasCounts) c.forEach(function (n, i) { if (n >= 3) high.push(i); if (n === 0) zero.push(i); });
-    add('elementIntro', '오행이 뭐예요?',
-      '오행은 세상을 나무·불·흙·쇠·물, 이렇게 다섯 기운으로 나눠 봐요. ' +
-        (hasCounts ? '내 사주에는 ' + dist + '예요.' : '이번에는 기운의 개수를 세지 못했어요.'),
-      '다섯 기운은 서로 돕고 균형을 맞춰요. 많다고 나쁘거나 적다고 나쁜 게 아니에요. 어떤 점이 두드러지는지 알아보는 거예요.');
-    high.forEach(function (i) {
-      add('elementHigh', EL_NAME[i] + ' 기운이 많아요',
-        EL_SHORT[i] + ' 기운이 ' + c[i] + '개로 많아요. ' + ucap(EASY_EL[i].what) + ' ' + EASY_EL[i].high,
-        '균형 팁. ' + EASY_EL[i].tipHigh);
-    });
-    zero.forEach(function (i) {
-      add('elementZero', EL_NAME[i] + ' 기운이 적어요',
-        EL_SHORT[i] + ' 기운은 겉으로 보이는 글자에 없어요. ' + ucap(EASY_EL[i].what) + ' ' + EASY_EL[i].low,
-        '균형 팁. ' + EASY_EL[i].tipLow);
-    });
-    if (hasCounts && !high.length && !zero.length) {
-      add('elementBalanced', '다섯 기운이 고르게 퍼져 있어요',
-        '한쪽으로 크게 쏠리지 않고 여러 기운이 섞여 있다고 봐요.',
-        '내 일간 기운인 ' + EL_NAME[de] + '을 가끔 챙기면 더 편안해질 거예요. ' + EASY_EL[de].tipLow);
+    var ex = hasCounts ? getElementExtremes(c) : { max: [], zero: [] };
+    add('elementIntro', '다섯 기운(오행)이 뭐예요?',
+      '내 사주의 글자를 나무·불·흙·쇠·물 다섯 기운으로 나눠 봐요. ' +
+        (hasCounts ? c.map(function (n, i) { return EL_SHORT[i] + ' ' + n + '개'; }).join(', ') + '가 있어요.'
+          : '이번에는 기운의 개수를 세지 못했어요.'),
+      '많거나 적다고 나쁜 게 아니에요. 어떤 기운이 두드러지는지 보는 거예요.');
+    if (ex.max.length) {
+      add('elementHigh', ex.max.length > 1 ? '가장 많이 보이는 기운들' : '가장 많이 보이는 기운',
+        ex.max.map(function (i, k) {
+          return EL_NAME[i] + ' 기운' + (k ? '도 ' + c[i] + '개로 똑같이 많아요. ' : '이 ' + c[i] + '개로 가장 많아요. ') + EASY_EL[i].high;
+        }).join(' '),
+        '균형 팁이에요. ' + ex.max.map(function (i) { return EASY_EL[i].tipHigh; }).join(' '));
+    }
+    if (ex.zero.length) {
+      add('elementZero', '겉글자에 없는 기운',
+        ex.zero.map(function (i, k) {
+          return EL_NAME[i] + ' 기운' + (k ? '도 겉글자에서 안 보여요. ' : '은 겉으로 보이는 글자에 없어요. ') + EASY_EL[i].low;
+        }).join(' '),
+        '균형 팁이에요. ' + ex.zero.map(function (i) { return EASY_EL[i].tipLow; }).join(' '));
     }
 
-    /* 십신 */
-    var tops = relations.top || [];
+    /* 자주 보이는 역할: 상위 2개 + 나머지 */
+    var ranked = rankTenGods(relations.counts);
+    var tops = ranked.slice(0, 2), others = ranked.slice(2);
     if (tops.length) {
-      add('tenGod', '내 주변 역할, 십신',
-        '십신은 사주 속 글자와 나의 관계를 주변 사람 역할로 빗댄 이름이에요. 내 사주에서 가장 자주 나온 역할은 이거예요. ' +
-        tops.map(function (t) { return eun(t.name) + ' ' + t.count + '번 나왔어요.'; }).join(' '),
-        tops.map(function (t) { return eun(t.name) + ' ' + EASY_GOD[t.index].role + ' 같아요. ' + EASY_GOD[t.index].say; }).join(' '));
-      var others = [];
-      (relations.counts || []).forEach(function (n, i) {
-        if (n > 0 && !tops.some(function (t) { return t.index === i; })) others.push(eun(D.TEN_GODS[i]) + ' ' + ieyo(EASY_GOD[i].role) + '.');
-      });
-      if (others.length) add('tenGodOthers', '그 밖에 나온 역할', '이 밖에도 이런 역할이 내 사주에 들어 있어요. ' + others.join(' '), '');
+      var t0 = tops[0], t1 = tops[1];
+      add('tenGod', '자주 보이는 역할(십신)',
+        '사주 글자와 나의 사이를 주변 역할로 빗대 봐요. ' +
+          godHz(t0.index, '이', '가') + ' ' + t0.count + '번으로 가장 많아요.' +
+          (t1 ? ' ' + godHz(t1.index, '도', '도') + ' ' + t1.count + (t1.count === t0.count ? '번으로 똑같이 많아요.' : '번 보여요.') : ''),
+        tops.map(function (t) { return eun(EASY_GOD[t.index].short) + ' ' + EASY_GOD[t.index].say; }).join(' '));
+      if (others.length) {
+        var ends = ['도 보여요.', '도 들어 있어요.', '도 함께 있어요.'], chunks = [];
+        for (var k = 0; k < others.length; k += 2) {
+          chunks.push(others.slice(k, k + 2).map(function (t) { return EASY_GOD[t.index].short + '(' + t.name + ')'; }).join(', ') + ends[(k / 2) % 3]);
+        }
+        add('tenGodOthers', '그 밖에 보이는 역할', '이 밖에도 이런 역할이 있어요. ' + chunks.join(' '), '');
+      }
     }
 
-    /* 대운 */
+    /* 10년 흐름 */
     if (daewoon && daewoon.items && daewoon.items.length) {
-      var start = daewoon.startAge;
-      add('daewoonIntro', '대운은 10년마다 바뀌는 인생의 계절',
-        '대운은 10년마다 바뀌는 인생의 계절이에요. 봄·여름·가을·겨울처럼 계절마다 어울리는 옷과 놀이가 달라요.' +
-        (start === null || start === undefined ? ' 태어난 시를 몰라서 시작 나이는 알 수 없어요.' : ' 내 첫 계절은 ' + start + '세 무렵에 시작해요.'),
-        '어떤 계절이 좋고 나쁜 건 없어요. 추운 계절엔 따뜻하게 입고, 더운 계절엔 시원하게 지내요. 알맞게 준비하는 데 쓰는 이야기예요.');
+      var start = daewoon.startAge, used = [0, 0, 0, 0, 0];
+      add('daewoonIntro', '10년마다 바뀌는 흐름(대운)',
+        '10년마다 바뀌는 흐름을 인생의 계절에 빗대요.' +
+        (start === null || start === undefined ? ' 시각을 몰라서 시작 나이는 알 수 없어요.' : ' 내 첫 계절은 ' + start + '세 무렵에 시작해요.'),
+        '좋고 나쁜 계절은 따로 없어요. 계절에 맞게 준비하는 데 쓰는 이야기예요.');
       daewoon.items.forEach(function (it) {
         var sE = D.STEM_ELEMENT[it.pillar.stemIndex], bE = D.BRANCH_ELEMENT[it.pillar.branchIndex];
-        var rs = (sE - de + 5) % 5, rb = (bE - de + 5) % 5;
+        var rs = (sE - de + 5) % 5, rb = (bE - de + 5) % 5, v = used[rs]++ % 2;
         var when = it.startAge === null ? it.k + '번째 계절' : it.startAge + '~' + it.endAge + '세 계절';
         add('daewoonItem', when + ' · ' + pil(it.pillar),
-          when + '은 ' + pil(it.pillar) + '(' + S_text(it.pillar) + ')' + (jong(pil(it.pillar)) ? '이에요. ' : '예요. ') +
-          '위 글자(하늘의 기운) ' + eun(D.STEMS_KO[it.pillar.stemIndex]) + ' ' + EL_SHORT[sE] + ' 기운이에요. ' + DW_REL[rs].stem,
-          '아래 글자(땅의 기운) ' + eun(D.BRANCHES_KO[it.pillar.branchIndex]) + ' ' + EL_SHORT[bE] + ' 기운이에요. 이 기운은 ' + DW_REL[rb].br);
+          '이 계절의 글자는 ' + pilHz(it.pillar, '이에요.', '예요.') + ' ' +
+          '위 글자 ' + hz(D.STEMS_KO[it.pillar.stemIndex], D.STEMS[it.pillar.stemIndex], '은', '는') + ' ' + EL_SHORT[sE] + ' 기운이에요. ' +
+          DW_REL[rs].stem[v] + ' ' + DW_REL[rs].tip[v],
+          '아래 글자 ' + hz(D.BRANCHES_KO[it.pillar.branchIndex], D.BRANCHES[it.pillar.branchIndex], '은', '는') + ' ' + EL_SHORT[bE] + ' 기운이에요. ' + DW_REL[rb].br);
       });
     }
 
     add('disclaimer', '재미와 참고용이에요', EASY_DISCLAIMER, '');
     return out;
   }
-  function ucap(s) { return s + '이에요.'; }
-  function S_text(p) { return D.STEMS[p.stemIndex] + D.BRANCHES[p.branchIndex]; }
 
   /* ---------- 올해·내년 운세 (자체 작성, 십신 10종 순서: 비견 겁재 식신 상관 편재 정재 편관 정관 편인 정인) ---------- */
   var Y_WEATHER = [
@@ -557,6 +691,7 @@
     EXTRA_TITLES: EXTRA_TITLES, EXTRA_NOTE: EXTRA_NOTE, PARTNER_NEEDED: PARTNER_NEEDED,
     explainCompatibility: explainCompatibility, explainExtraFortune: explainExtraFortune,
     EASY_STEM: EASY_STEM, EASY_EL: EASY_EL, EASY_GOD: EASY_GOD,
+    getDayStrength: getDayStrength, getBirthSeason: getBirthSeason, getElementExtremes: getElementExtremes, rankTenGods: rankTenGods,
     DAY_STEM: DAY_STEM, ELEMENT_HIGH: ELEMENT_HIGH, ELEMENT_ZERO: ELEMENT_ZERO, TEN_GOD_SUMMARY: TEN_GOD_SUMMARY
   });
 })(globalThis);
