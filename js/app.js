@@ -730,13 +730,23 @@
         check();
         // 캔버스 한 변이 16384px를 넘으면 브라우저가 빈 그림을 만들므로, 쪽 나눔 여백(약 +40%)까지 계산해 배율을 낮춘다
         var scale = Math.max(1, Math.min(2, 14000 / (host.offsetHeight * 1.5 || 1)));
+        var canvasOptions = { scale: scale, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 };
+        var pageSize, pagePixels;
         return root.html2pdf().set({
           margin: [12, 10, 14, 10], filename: built.fileName, image: { type: 'jpeg', quality: 0.95 },
           // 복제 화면과 현재 화면의 폭을 맞춰 가운데 정렬된 PDF가 잘리지 않게 한다.
-          html2canvas: { scale: scale, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+          html2canvas: canvasOptions,
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          pagebreak: { mode: ['css', 'legacy'], before: '.pdf-break', avoid: '.pdf-avoid' }
-        }).from(host.firstChild).outputPdf('blob');
+          pagebreak: { mode: ['css', 'legacy'], before: '.pdf-break', avoid: ['.pdf-avoid', '.pdf-h2', '.pdf-item-title', '.pdf-ai-h'] }
+        }).get('pageSize', function (size) {
+          pageSize = size;
+          // 쪽 나눔에 쓰는 CSS 높이가 배율을 적용한 뒤에도 정수 픽셀이 되게 한다.
+          pagePixels = Math.round(size.inner.px.height * scale);
+          canvasOptions.scale = pagePixels / size.inner.px.height;
+        }).from(host.firstChild).toCanvas().get('canvas', function (canvas) {
+          // html2pdf는 floor(캔버스 폭 × ratio)로 자른다. 쪽 나눔과 같은 높이를 쓴다.
+          pageSize.inner.ratio = (pagePixels + 0.5) / canvas.width;
+        }).outputPdf('blob');
       }).then(function (blob) { restore(); return blob; }, function (e) { restore(); throw e; });
     }).then(function (blob) {
       var file;
