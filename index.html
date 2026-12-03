@@ -24,7 +24,7 @@
 <body>
   <header class="site-header">
     <h1 class="site-title"><span class="seal" aria-hidden="true">命</span>사주팔자 계산기</h1>
-    <p class="site-sub">태어난 날과 시각을 넣으면 나를 이루는 글자와 다섯 기운을 보여 줘요.<span class="sub-note">입력한 정보는 계산할 때 이 기기 밖으로 나가지 않아요. 'AI 풀이'를 누르면 계산된 사주 값(생년월일·출생지 제외)만 OpenAI로 전송돼요.</span></p>
+    <p class="site-sub">태어난 날과 시각을 넣으면 나를 이루는 글자와 다섯 기운을 보여 줘요.<span class="sub-note">입력한 정보는 계산할 때 이 기기 밖으로 나가지 않아요. '풀이 받기'를 누르면 계산한 사주 값과 성별만 고른 AI로 보내요.</span></p>
   </header>
 
   <main class="layout">
@@ -127,19 +127,25 @@
       </form>
 
       <details class="field settings ai-settings" id="ai-settings">
-        <summary class="field-label">AI 풀이(GPT) 설정</summary>
-        <p class="hint">내 OpenAI API 키를 이 브라우저에만 저장해요. 서버로 보내지 않고, 버튼을 누를 때만 OpenAI로 계산된 사주 값이 전송돼요. 생년월일과 출생지 이름은 보내지 않아요.</p>
-        <p class="hint ai-warn"><strong>주의:</strong> 저장한 키는 이 브라우저에 평문으로 남아요. 공용 기기에서는 저장하지 말고, 아래 '저장하지 않고 이번만 사용'을 켜세요. 키는 사용 한도를 설정해 두고, 이상하면 OpenAI에서 바로 폐기하세요.</p>
+        <summary class="field-label">AI 풀이 설정</summary>
+        <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요. 키는 이 브라우저에만 두고, 버튼을 누를 때만 그 AI 회사로 보내요.</p>
+        <p class="hint ai-warn"><strong>주의:</strong> 저장한 키는 이 브라우저에 그대로 남아요. 여럿이 쓰는 기기에서는 아래 '이번 탭에서만 쓰기'를 켜세요. 키에는 쓸 수 있는 돈의 한도를 정해 두고, 이상하면 그 AI 회사 사이트에서 바로 없애세요.</p>
+        <label class="field-label" for="ai-settings-provider">어느 AI의 키를 넣을까요?</label>
+        <select id="ai-settings-provider">
+          <option value="gpt">GPT (OpenAI)</option>
+          <option value="claude">Claude (Anthropic)</option>
+          <option value="gemini">Gemini (Google)</option>
+        </select>
         <label class="field-label" for="ai-key">API 키</label>
         <input type="password" id="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
         <p class="hint" id="ai-key-state">저장된 키가 없어요.</p>
-        <label class="field-label" for="ai-model">모델</label>
+        <label class="field-label" for="ai-model">쓸 모델 고르기</label>
         <select id="ai-model" hidden></select>
-        <input type="text" id="ai-model-text" autocomplete="off" placeholder="예: gpt-5-mini" hidden>
-        <label class="check-row"><input type="checkbox" id="ai-key-once"> 저장하지 않고 이번만 사용 (탭을 닫으면 사라져요)</label>
+        <input type="text" id="ai-model-text" autocomplete="off" placeholder="예: gpt-5-mini" aria-label="쓸 모델 이름" hidden>
+        <label class="check-row"><input type="checkbox" id="ai-key-once"> 이번 탭에서만 쓰기 (탭을 닫으면 사라져요)</label>
         <div class="choice-row">
           <button type="button" class="btn-secondary" id="ai-key-save">저장</button>
-          <button type="button" class="btn-secondary" id="ai-key-clear">키 삭제</button>
+          <button type="button" class="btn-secondary" id="ai-key-clear">키 지우기</button>
         </div>
         <p class="field-error" id="ai-settings-msg" role="alert"></p>
       </details>
@@ -199,15 +205,48 @@
       </section>
 
       <div class="card ai-card" id="ai-card">
-        <h2 class="card-title">AI 풀이<span class="title-sub">GPT</span></h2>
+        <h2 class="card-title">AI 풀이</h2>
+        <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요.</p>
+        <label class="check-row"><input type="checkbox" id="ai-compare"> 두 AI 답을 같이 보기</label>
         <div class="choice-row">
-          <button type="button" class="btn-primary" id="ai-btn">✨ AI 풀이 받기</button>
-          <button type="button" class="btn-secondary" id="ai-refresh" hidden>새로 받기</button>
-          <button type="button" class="btn-secondary" id="ai-stop" hidden>멈추기</button>
+          <button type="button" class="btn-primary" id="ai-btn">✨ 풀이 받기</button>
         </div>
-        <p class="field-error ai-error" id="ai-error" role="alert"></p>
-        <p class="hint" id="ai-status"></p>
-        <div id="ai-output" class="ai-output" aria-live="polite"></div>
+        <div class="ai-panes">
+          <section class="ai-pane" id="ai-pane-1" aria-labelledby="ai-title-1">
+            <div class="ai-pane-head">
+              <h3 class="ai-pane-title" id="ai-title-1">첫 번째 AI</h3>
+              <select id="ai-provider-1" aria-labelledby="ai-title-1">
+                <option value="gpt" selected>GPT</option>
+                <option value="claude">Claude</option>
+                <option value="gemini">Gemini</option>
+              </select>
+            </div>
+            <div class="choice-row ai-pane-actions">
+              <button type="button" class="btn-secondary" id="ai-refresh-1" hidden>새로 받기</button>
+              <button type="button" class="btn-secondary" id="ai-stop-1" hidden>멈추기</button>
+            </div>
+            <p class="field-error ai-error" id="ai-error-1" role="alert"></p>
+            <p class="hint" id="ai-status-1"></p>
+            <div id="ai-output-1" class="ai-output" aria-live="polite"></div>
+          </section>
+          <section class="ai-pane" id="ai-pane-2" aria-labelledby="ai-title-2" hidden>
+            <div class="ai-pane-head">
+              <h3 class="ai-pane-title" id="ai-title-2">두 번째 AI</h3>
+              <select id="ai-provider-2" aria-labelledby="ai-title-2">
+                <option value="gpt">GPT</option>
+                <option value="claude" selected>Claude</option>
+                <option value="gemini">Gemini</option>
+              </select>
+            </div>
+            <div class="choice-row ai-pane-actions">
+              <button type="button" class="btn-secondary" id="ai-refresh-2" hidden>새로 받기</button>
+              <button type="button" class="btn-secondary" id="ai-stop-2" hidden>멈추기</button>
+            </div>
+            <p class="field-error ai-error" id="ai-error-2" role="alert"></p>
+            <p class="hint" id="ai-status-2"></p>
+            <div id="ai-output-2" class="ai-output" aria-live="polite"></div>
+          </section>
+        </div>
       </div>
 
       <div class="card">

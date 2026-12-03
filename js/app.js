@@ -14,7 +14,7 @@
     });
   } catch (e) { calError = e; }
 
-  var state = { aiText: '', instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0 };
+  var state = { instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0 };
   var partner = { instantChoice: null, result: null, candidateIndex: 0 };
   var extra = { topics: [], readings: [], partner: null };
   var PARTNER = 'partner-';
@@ -241,6 +241,7 @@
   function hideResult() {
     state.result = null;
     $('result').hidden = true;
+    if (AI && aiPanes.length) resetAi(null, null);   // 숨긴 결과의 늦은 답은 버린다
   }
 
   /* ---------- 포맷 ---------- */
@@ -667,7 +668,8 @@
       fortunes: fortunes,
       extra: extra.readings,
       extraNote: I.EXTRA_NOTE,
-      ai: state.aiText ? AI.parseBlocks(state.aiText) : null,
+      ai: AI ? aiShareBlocks() : null,
+      aiTitle: AI ? aiShareTitle() : 'AI 풀이',
       disclaimer: I.DISCLAIMER
     };
     var f0 = fortunes[0];
@@ -786,84 +788,199 @@
       shareStatus((e && e.message) || 'PDF를 만들지 못했어요. 다시 시도해 주세요.');
     }).then(function () { shareBusy = false; $('share-modal').removeAttribute('aria-busy'); });
   }
-  /* ---------- AI 풀이(GPT) ---------- */
-  var keyGuard = AI.makeGuard(), requestGuard = AI.makeGuard(), aiStore = null, aiCtl = null, aiBusy = false;
-  function aiStatus(msg) { $('ai-status').textContent = msg || ''; }
-  function aiError(msg) { $('ai-error').textContent = msg || ''; }
-  function aiModel() {
-    var sel = $('ai-model'), tx = $('ai-model-text');
-    return (sel.hidden ? tx.value : sel.value).trim() || aiStore.getModel();
+  /* ---------- AI 풀이(GPT·Claude·Gemini, 두 AI 비교) ---------- */
+  var keyGuards = {}, aiStores = {}, settingsMsgs = {}, aiPanes = [], aiSnapshot = null, aiShareSig = '';
+  function aiStore(provider) { return aiStores[provider]; }
+  function aiLabel(provider) { return AI.PROVIDERS[provider].label; }
+  function settingsProvider() { return $('ai-settings-provider').value; }
+  /* 설정 안내는 AI별로 기억하고, 그 AI 설정을 볼 때만 보여 준다(다른 AI 화면을 덮지 않고, 돌아와도 남아 있게). */
+  function setMsg(provider, text) {
+    settingsMsgs[provider] = text || '';
+    if (settingsProvider() === provider) $('ai-settings-msg').textContent = settingsMsgs[provider];
   }
-  function showAiText(text) {
-    var out = $('ai-output'); out.textContent = '';
+  /* 저장된 모델(없으면 목록 기본값). 설정에서 보고 있는 서비스는 입력창 값을 쓴다. */
+  /* 모델이 비면 ''(요청을 보내지 않음). 목록이 있으면 목록 안의 모델만 쓴다. */
+  function aiModelFor(provider) {
+    var st = aiStore(provider), list = st.getModels();
+    if (provider === settingsProvider()) {
+      var sel = $('ai-model'), tx = $('ai-model-text');
+      if (!sel.hidden) return sel.value.trim();
+      var v = tx.value.trim();
+      if (v) return v;
+    }
+    var m = st.getModel();
+    if (list.length) return list.indexOf(m) >= 0 ? m : '';
+    return m || (provider === 'claude' ? AI.CLAUDE_DEFAULT_MODEL : '');
+  }
+  /* 저장된 모델이 목록에 없으면 지우고 기본값(정할 수 없으면 빈 값)으로 바꾼다. */
+  function normalizeModel(provider) {
+    var st = aiStore(provider), list = st.getModels(), cur = st.getModel();
+    if (!list.length || list.indexOf(cur) >= 0) return cur;
+    var use = AI.pickDefaultModel(list, provider);
+    if (!st.setModel(use)) setMsg(provider, '이 브라우저에서는 모델을 저장할 수 없어요.');
+    return use;
+  }
+  function showAiText(n, text) {
+    var out = $('ai-output-' + n); out.textContent = '';
     var ul = null;
     AI.parseBlocks(text).forEach(function (b) {
-      if (b.type === 'h') { ul = null; out.appendChild(el('h3', null, b.text)); }
+      if (b.type === 'h') { ul = null; out.appendChild(el('h4', null, b.text)); }
       else if (b.type === 'li') { if (!ul) { ul = el('ul'); out.appendChild(ul); } ul.appendChild(el('li', null, b.text)); }
       else { ul = null; out.appendChild(el('p', null, b.text)); }
     });
   }
-  function refreshAiKeyState() {
-    var k = aiStore.getKey();
-    $('ai-key-state').textContent = !k ? '저장된 키가 없어요.'
-      : (aiStore.isSessionKey() ? '이번 탭에서만 쓰는 키: ••••' : '이 기기에 저장된 키: ••••') + AI.lastFour(k);
-    $('ai-key').value = '';
+  function renderPane(pane) {
+    var n = pane.id, st = pane.status, err = pane.error;
+    $('ai-provider-' + n).value = pane.provider;
+    showAiText(n, pane.text);
+    $('ai-error-' + n).textContent = (st === 'error' && err) ? err.message : '';
+    var msg = '';
+    if (st === 'busy') msg = aiLabel(pane.provider) + '가 풀이를 쓰는 중이에요...';
+    else if (st === 'done') msg = pane.cached ? '저장해 둔 풀이예요. 새로 받으려면 "새로 받기"를 눌러요.' : '다 됐어요. 참고용으로만 봐 주세요.';
+    else if (st === 'stopped') msg = pane.text ? '멈췄어요. 여기까지 받은 부분은 저장하지 않아요.' : '멈췄어요.';
+    else if (st === 'error') msg = pane.text ? '여기까지 받은 부분은 저장하지 않았어요. 아래 기본 풀이는 그대로예요.' : (err && (err.code === 'NO_KEY' || err.code === 'NO_MODEL') ? '' : '아래 기본 풀이는 그대로 볼 수 있어요.');
+    $('ai-stop-' + n).hidden = st !== 'busy';
+    if (msg && st !== 'idle' && pane.model) msg += ' (모델: ' + pane.model + ')';   // 실제로 답한 모델
+    $('ai-status-' + n).textContent = msg;
+    $('ai-refresh-' + n).hidden = !state.result || st === 'busy' || st === 'idle' || !!(err && (err.code === 'NO_KEY' || err.code === 'NO_MODEL'));
+    syncShareSig();
   }
-  function fillModels(list, selected) {
+  /* PDF는 '완료된 답 목록'이 바뀔 때만 새로 만든다(받는 중 조각마다 취소하지 않음). */
+  function syncShareSig() {
+    var sig = JSON.stringify(AI.completedAnswers(activePanes()));
+    if (sig !== aiShareSig) { aiShareSig = sig; shareSlot.invalidate(); }
+  }
+  function activePanes() { return $('ai-compare').checked ? aiPanes : aiPanes.slice(0, 1); }
+  function syncProviderChoices() {
+    // 비교할 때 두 칸은 서로 다른 AI만 고를 수 있다.
+    var cmp = $('ai-compare').checked;
+    aiPanes.forEach(function (p, i) {
+      var other = aiPanes[1 - i];
+      Array.prototype.forEach.call($('ai-provider-' + p.id).options, function (o) { o.disabled = cmp && o.value === other.provider; });
+    });
+  }
+  /* 서비스·모델·키가 바뀌면 그 서비스를 쓰는 칸만 새로 맞춘다. */
+  function refreshPanesFor(provider) {
+    // 받는 중인 칸도 멈추고 새 설정으로 맞춘다(이전 모델·키로 받은 답이 남지 않게).
+    aiPanes.forEach(function (p) { if (p.provider === provider) p.reset(aiSnapshot); });
+  }
+  function refreshAiKeyState() {
+    var p = settingsProvider(), st = aiStore(p), k = st.getKey();
+    $('ai-key-state').textContent = !k ? aiLabel(p) + ' 키가 아직 없어요.'
+      : (st.isSessionKey() ? '이번 탭에서만 쓰는 키: ••••' : '이 기기에 저장된 키: ••••') + AI.lastFour(k);
+    $('ai-key').value = '';
+    $('ai-key').placeholder = AI.PROVIDERS[p].keyHint;
+    $('ai-key-once').checked = st.isSessionKey();
+  }
+  function fillModels(provider, list, selected) {
     var sel = $('ai-model'), tx = $('ai-model-text');
     sel.textContent = '';
     if (list && list.length) {
+      var pick = list.indexOf(selected) >= 0 ? selected : AI.pickDefaultModel(list, provider);
+      if (!pick) { var o0 = doc.createElement('option'); o0.value = ''; o0.textContent = '모델을 골라 주세요'; sel.appendChild(o0); }
       list.forEach(function (id) { var o = doc.createElement('option'); o.value = id; o.textContent = id; sel.appendChild(o); });
-      sel.value = list.indexOf(selected) >= 0 ? selected : AI.pickDefaultModel(list);
+      sel.value = pick || '';
       sel.hidden = false; tx.hidden = true;
     } else {
-      sel.hidden = true; tx.hidden = false; tx.value = selected || '';
+      sel.hidden = true; tx.hidden = false;
+      tx.value = selected || (provider === 'claude' ? AI.CLAUDE_DEFAULT_MODEL : '');
+      tx.placeholder = provider === 'claude' ? '예: ' + AI.CLAUDE_DEFAULT_MODEL : provider === 'gemini' ? '예: gemini-2.5-flash' : '예: gpt-5-mini';
     }
+  }
+  function showSettingsFor(provider) {
+    refreshAiKeyState();
+    var st = aiStore(provider);
+    fillModels(provider, st.getModels(), normalizeModel(provider));
+    $('ai-settings-msg').textContent = settingsMsgs[provider] || '';
   }
   function initAi() {
     var ls = null, ss = null;
     try { ls = root.localStorage; } catch (e) { ls = null; }
     try { ss = root.sessionStorage; } catch (e) { ss = null; }
-    aiStore = AI.makeStore(ls || { getItem: function () { return null; }, setItem: function () { throw new Error('x'); }, removeItem: function () {} }, ss);
-    refreshAiKeyState();
-    var saved = aiStore.getModels();
-    fillModels(saved, aiStore.getModel());
-    $('ai-model').addEventListener('change', function () { aiStore.setModel($('ai-model').value); });
-    $('ai-model-text').addEventListener('change', function () { aiStore.setModel($('ai-model-text').value.trim()); });
+    var noLs = { getItem: function () { return null; }, setItem: function () { throw new Error('x'); }, removeItem: function () {} };
+    AI.PROVIDER_IDS.forEach(function (p) { aiStores[p] = AI.makeStore(ls || noLs, ss, p); keyGuards[p] = AI.makeGuard(); normalizeModel(p); });
+    var deps = {
+      fetchFn: function (u, o) { return root.fetch(u, o); },
+      storeFor: aiStore, modelFor: aiModelFor, onChange: renderPane,
+      makeController: function () { return typeof root.AbortController === 'function' ? new root.AbortController() : null; }
+    };
+    aiPanes = [AI.makePane(1, deps), AI.makePane(2, deps)];
+    aiPanes[0].provider = $('ai-provider-1').value || 'gpt';
+    aiPanes[1].provider = $('ai-provider-2').value || 'claude';
+    showSettingsFor(settingsProvider());
+    syncProviderChoices();
+
+    $('ai-settings-provider').addEventListener('change', function () { showSettingsFor(settingsProvider()); });
+    function onModelChange(v) {
+      var p = settingsProvider();
+      setMsg(p, aiStore(p).setModel(v) ? '' : '이 브라우저에서는 모델을 저장할 수 없어요.');
+      refreshPanesFor(p);
+    }
+    $('ai-model').addEventListener('change', function () { onModelChange($('ai-model').value); });
+    $('ai-model-text').addEventListener('change', function () { onModelChange($('ai-model-text').value.trim()); });
     $('ai-key-clear').addEventListener('click', function () {
-      keyGuard.next();   // 진행 중이던 모델 목록 응답은 버린다
-      aiStore.clearKey(); refreshAiKeyState(); fillModels([], aiStore.getModel());
-      $('ai-settings-msg').textContent = '키를 지웠어요.';
+      var p = settingsProvider();
+      keyGuards[p].next();   // 이 서비스의 진행 중이던 모델 목록 응답은 버린다
+      var ok = aiStore(p).clearKey(); refreshAiKeyState(); fillModels(p, [], aiStore(p).getModel());
+      setMsg(p, ok ? aiLabel(p) + ' 키를 지웠어요.' : '키를 다 지우지 못했어요. 브라우저의 사이트 데이터를 직접 지워 주세요.');
+      refreshPanesFor(p);
     });
     $('ai-key-save').addEventListener('click', function () {
-      var k = $('ai-key').value.trim(), msg = $('ai-settings-msg');
-      if (!k) { msg.textContent = '키를 입력해 주세요.'; return; }
+      var p = settingsProvider(), st = aiStore(p);
+      var k = $('ai-key').value.trim();
+      if (!k) { setMsg(p, '키를 넣어 주세요.'); return; }
       var once = $('ai-key-once').checked;
-      if (!aiStore.setKey(k, !once)) { msg.textContent = '이 브라우저에서는 키를 저장할 수 없어요.'; return; }
-      refreshAiKeyState();
-      msg.textContent = '모델 목록을 가져오는 중이에요...';
-      var tk = keyGuard.next();
-      AI.listModels(root.fetch.bind(root), k).then(function (ids) {
-        if (!keyGuard.isCurrent(tk)) return;
-        if (!ids.length) throw new Error('empty');
-        aiStore.setModels(ids);
-        var cur = aiStore.getModel();
-        var use = ids.indexOf(cur) >= 0 ? cur : AI.pickDefaultModel(ids);
-        aiStore.setModel(use); fillModels(ids, use);
-        msg.textContent = (once ? '이번 탭에서만 쓰도록 담았어요. 모델: ' : '저장했어요. 모델: ') + use;
+      if (!st.setKey(k, !once)) {
+        refreshAiKeyState();
+        setMsg(p, st.getKey() === k ? '키는 담았지만 예전 키를 지우지 못했어요.' : '이 브라우저에서는 키를 저장할 수 없어요.');
+        return;
+      }
+      refreshAiKeyState(); refreshPanesFor(p);
+      setMsg(p, '모델 목록을 가져오는 중이에요...');
+      var tk = keyGuards[p].next();
+      /* 응답은 요청을 보낸 서비스에 저장한다. 그사이 설정에서 다른 AI를 보고 있어도 버리지 않는다. */
+      function fail(text) {
+        // 직접 적을 수 있게 입력란을 열고 지금 모델 이름을 채운다.
+        if (settingsProvider() === p) fillModels(p, [], aiModelFor(p) || st.getModel());
+        setMsg(p, text);
+      }
+      AI.listModels(function (u, o) { return root.fetch(u, o); }, k, { provider: p }).then(function (ids) {
+        if (!keyGuards[p].isCurrent(tk)) return;
+        var before = aiModelFor(p);
+        var r = AI.applyModelList(st, ids, p);   // 목록에 없는 저장 모델은 지운다(0개여도)
+        if (settingsProvider() === p) fillModels(p, ids, r.model);
+        var head = (once ? '이번 탭에서만 쓰도록 담았어요. ' : '저장했어요. ');
+        setMsg(p, head + (!ids.length ? '쓸 수 있는 모델이 목록에 없어요. 모델 이름을 직접 적어 주세요.' : r.model ? '모델: ' + r.model : '쓸 모델을 골라 주세요.') +
+          (r.saved ? '' : ' (모델 목록은 이 브라우저에 저장하지 못했어요.)'));
+        if (aiModelFor(p) !== before) refreshPanesFor(p);   // 쓰는 모델이 실제로 바뀐 경우에만 칸을 다시 맞춘다
       }, function (e) {
-        if (!keyGuard.isCurrent(tk)) return;
-        fillModels([], aiStore.getModel());
-        msg.textContent = '키는 저장했어요. 모델 목록은 못 가져왔어요(' + (e && e.code === 'UNAUTHORIZED' ? '키 확인 필요' : '네트워크') + '). 모델 이름을 직접 적어 주세요.';
+        if (!keyGuards[p].isCurrent(tk)) return;
+        var why = e && e.code === 'UNAUTHORIZED' ? '키 확인 필요' : e && e.code === 'RATE_LIMIT' ? '요청이 너무 많음' : e && e.code === 'HTTP' ? 'AI 쪽 문제' : '연결 문제';
+        fail('키는 저장했어요. 모델 목록은 못 가져왔어요(' + why + '). 모델 이름을 직접 적어 주세요.');
       }).catch(function () {
-        if (!keyGuard.isCurrent(tk)) return;
-        fillModels([], aiStore.getModel());
-        msg.textContent = '키는 저장했어요. 모델 이름을 직접 적어 주세요.';
+        if (!keyGuards[p].isCurrent(tk)) return;
+        fail('키는 저장했어요. 모델 이름을 직접 적어 주세요.');
       });
     });
+    $('ai-compare').addEventListener('change', function () {
+      var on = $('ai-compare').checked, p2 = aiPanes[1];
+      if (on && p2.provider === aiPanes[0].provider) {
+        p2.provider = AI.PROVIDER_IDS.filter(function (x) { return x !== aiPanes[0].provider; })[0];
+      }
+      if (on) p2.reset(aiSnapshot); else p2.reset(null);
+      $('ai-pane-2').hidden = !on;
+      syncProviderChoices();
+    });
+    aiPanes.forEach(function (pane) {
+      var n = pane.id;
+      $('ai-provider-' + n).addEventListener('change', function () {
+        pane.setProvider($('ai-provider-' + n).value, aiSnapshot);
+        syncProviderChoices();
+      });
+      $('ai-refresh-' + n).addEventListener('click', function () { runAi(true, n); });
+      $('ai-stop-' + n).addEventListener('click', function () { stopAiPane(n); });
+    });
     $('ai-btn').addEventListener('click', function () { runAi(false); });
-    $('ai-refresh').addEventListener('click', function () { runAi(true); });
-    $('ai-stop').addEventListener('click', function () { if (aiCtl) aiCtl.abort(); });
   }
   function aiPayload(res, cand) {
     var ys = fortuneYears(), fs = [];
@@ -879,58 +996,46 @@
       daewoon: cand.daewoon, fortunes: fs, extra: { topics: extra.topics, partner: extra.partner, annual: annual }
     });
   }
-  /* 결과가 다시 그려질 때: 진행 중 요청 중단, 캐시가 있으면 보여 주기 */
-  function resetAi(res, cand) {
-    requestGuard.next();
-    if (aiCtl) { try { aiCtl.abort(); } catch (e) { /* 무시 */ } }
-    aiBusy = false; aiCtl = null;
-    aiError(''); aiStatus(''); state.aiText = '';
-    $('ai-output').textContent = '';
-    $('ai-stop').hidden = true; $('ai-btn').disabled = false;
-    var hit = null;
-    var model = aiModel();
-    if (model) hit = aiStore.getCache(AI.cacheKey(aiPayload(res, cand), model));
-    $('ai-btn').hidden = !!hit; $('ai-refresh').hidden = !hit;
-    if (hit) { state.aiText = hit; showAiText(hit); aiStatus('저장해 둔 풀이예요. 새로 받으려면 "새로 받기"를 눌러요.'); }
+  /* 두 칸이 같은 계산값·같은 문장을 쓰도록 한 번만 만든다. */
+  function makeSnapshot(res, cand) {
+    var payload = aiPayload(res, cand);
+    return { payload: payload, messages: AI.buildMessages(payload), maxTokens: payload.extra ? 2400 : undefined };
   }
-  function runAi(force) {
-    if (aiBusy || !state.result) return;
-    aiError('');
-    var key = aiStore.getKey(), model = aiModel();
-    if (!key) { aiError(AI.ERR_TEXT.NO_KEY); var d = $('ai-settings'); d.open = true; return; }
-    if (!model) { aiError('모델을 골라 주세요. 설정에서 키를 저장하면 목록이 나와요.'); $('ai-settings').open = true; return; }
-    var res = state.result, cand = res.candidates[state.candidateIndex];
-    var payload = aiPayload(res, cand), ck = AI.cacheKey(payload, model);
-    if (!force) {
-      var hit = aiStore.getCache(ck);
-      if (hit) { state.aiText = hit; showAiText(hit); shareSlot.invalidate(); return; }
+  /* 결과가 다시 그려질 때: 모든 칸의 이전 요청을 무효화하고, 저장해 둔 답이 있으면 보여 주기 */
+  function resetAi(res, cand) {
+    aiSnapshot = res && cand ? makeSnapshot(res, cand) : null;
+    aiPanes.forEach(function (p, i) { p.reset(i === 0 || $('ai-compare').checked ? aiSnapshot : null); });
+  }
+  function stopAiPane(n) { var p = aiPanes[n - 1]; if (p) p.stop(); }
+  /* paneId가 없으면 보이는 칸 모두를 이어서 시작한다(첫 답을 기다리지 않고 동시에 진행). */
+  function runAi(force, paneId) {
+    if (!state.result) return;
+    if (!aiSnapshot) { var res = state.result; aiSnapshot = makeSnapshot(res, res.candidates[state.candidateIndex]); }
+    var snap = aiSnapshot;
+    var targets = paneId ? [aiPanes[paneId - 1]] : activePanes();
+    targets.forEach(function (p) { p.start(snap, force); });
+    if (targets.some(function (p) { return p.error && (p.error.code === 'NO_KEY' || p.error.code === 'NO_MODEL'); })) {
+      var bad = targets.filter(function (p) { return p.error && (p.error.code === 'NO_KEY' || p.error.code === 'NO_MODEL'); })[0];
+      $('ai-settings-provider').value = bad.provider; showSettingsFor(bad.provider);
+      $('ai-settings').open = true;
     }
-    state.aiText = ''; shareSlot.invalidate();   // 받는 동안·실패 뒤에는 이전 풀이도 PDF에 섞이지 않게
-    aiBusy = true; aiCtl = typeof root.AbortController === 'function' ? new root.AbortController() : null;
-    var token = requestGuard.next();
-    $('ai-btn').disabled = true; $('ai-btn').hidden = false; $('ai-refresh').hidden = true; $('ai-stop').hidden = false;
-    aiStatus('AI가 풀이를 쓰는 중이에요...');
-    $('ai-output').textContent = '';
-    AI.streamChat(root.fetch.bind(root), {
-      key: key, model: model, messages: AI.buildMessages(payload), signal: aiCtl ? aiCtl.signal : undefined,
-      maxTokens: payload.extra ? 2400 : undefined,
-      onDelta: function (t, all) { if (requestGuard.isCurrent(token)) showAiText(all); }
-    }).then(function (text) {
-      if (!requestGuard.isCurrent(token)) return;
-      state.aiText = text; showAiText(text); aiStore.setCache(ck, text); shareSlot.invalidate();
-      aiStatus('다 됐어요. 참고용으로만 봐 주세요.');
-      $('ai-btn').hidden = true; $('ai-refresh').hidden = false;
-    }, function (e) {
-      if (!requestGuard.isCurrent(token)) return;
-      var partial = $('ai-output').textContent;
-      state.aiText = ''; shareSlot.invalidate();
-      aiError((e && e.message) || AI.ERR_TEXT.HTTP);
-      aiStatus(partial ? '여기까지 받은 내용은 저장하지 않았어요. 아래 기본 풀이는 그대로예요.' : '아래 기본 풀이는 그대로 볼 수 있어요.');
-      if (!partial) $('ai-output').textContent = '';
-    }).then(function () {
-      if (!requestGuard.isCurrent(token)) return;
-      aiBusy = false; aiCtl = null; $('ai-stop').hidden = true; $('ai-btn').disabled = false;
+  }
+  /* PDF용: 화면 순서대로 완료된 답만. GPT 한 칸일 때만 제목 없이, 그 밖에는 어느 AI의 답인지 소제목을 붙인다. */
+  function aiShareBlocks() {
+    var answers = AI.completedAnswers(activePanes());
+    if (!answers.length) return null;
+    if (answers.length === 1) return AI.parseBlocks(answers[0].text);
+    var out = [];
+    answers.forEach(function (a) {
+      out.push({ type: 'h', text: a.label + '가 쓴 풀이' });
+      AI.parseBlocks(a.text).forEach(function (b) { out.push(b); });
     });
+    return out;
+  }
+  /* PDF 구역 제목: 실린 답의 AI 이름 */
+  function aiShareTitle() {
+    var names = AI.completedAnswers(activePanes()).map(function (a) { return a.label; });
+    return names.length ? 'AI 풀이 (' + names.join('·') + ')' : 'AI 풀이';
   }
 
   function initShare() {

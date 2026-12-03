@@ -108,7 +108,7 @@
 
     /* AI 풀이 (있을 때만) */
     if (m.ai && m.ai.length) {
-      var sa = section('AI 풀이 (GPT)', true);
+      var sa = section(m.aiTitle || 'AI 풀이', true);   // 실린 답의 AI 이름(app.js에서 정함)
       var ul = null;
       m.ai.forEach(function (b) {
         if (b.type === 'h') { ul = null; sa.appendChild(el('h3', 'pdf-ai-h', b.text)); return; }

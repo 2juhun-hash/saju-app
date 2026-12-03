@@ -1704,10 +1704,57 @@ th {
   width: 100%;
 }
 
-#ai-settings label.check-row {
+#ai-settings label.check-row,
+.ai-card label.check-row {
   min-height: 44px;
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+}
+
+/* 두 AI 비교: 카드 자체 너비 기준. 넓으면 같은 너비 두 열, 좁으면 한 열(둘째 칸이 아래로) */
+.ai-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.ai-pane {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+
+.ai-pane[hidden] {
+  display: none;
+}
+
+.ai-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.ai-pane-title {
+  margin: 0;
+  font-size: var(--fs-lead);
+  color: var(--color-muted);
+}
+
+.ai-pane-head select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ai-card .ai-pane-actions:not(:has(button:not([hidden]))) {
+  display: none;
 }
 
 .ai-card .choice-row {
@@ -1728,7 +1775,8 @@ th {
   margin-top: var(--space-3);
 }
 
-.ai-output h3 {
+.ai-output h3,
+.ai-output h4 {
   margin: var(--space-4) 0 var(--space-2);
   font-family: var(--font-serif);
   font-size: 1.15rem;
