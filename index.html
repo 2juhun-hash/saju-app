@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>사주팔자 계산기</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8f7f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f131a" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Serif+KR:wght@400;600;700;900&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="vendor/korean-lunar-calendar-0.4.0.min.js"></script>
+  <script defer src="vendor/lunar-javascript-1.7.8.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/calendar.js"></script>
+  <script defer src="js/saju.js"></script>
+  <script defer src="js/interpret.js"></script>
+  <script defer src="js/ai.js"></script>
+  <script defer src="js/export.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <h1 class="site-title"><span class="seal" aria-hidden="true">命</span>사주팔자 계산기</h1>
+    <p class="site-sub">태어난 날과 시각을 넣으면 나를 이루는 글자와 다섯 기운을 보여 줘요.<span class="sub-note">입력한 정보는 계산할 때 이 기기 밖으로 나가지 않아요. 'AI 풀이'를 누르면 계산된 사주 값(생년월일·출생지 제외)만 OpenAI로 전송돼요.</span></p>
+  </header>
+
+  <main class="layout">
+    <div class="input-panel">
+      <form id="birth-form" class="card form" novalidate>
+        <h2 class="card-title">언제, 어디서 태어났나요?</h2>
+
+        <fieldset class="field">
+          <legend class="field-label">어떤 달력으로 적을까요?</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="calendar" value="solar" checked> 양력</label>
+            <label class="choice"><input type="radio" name="calendar" value="lunar"> 음력(한국)</label>
+            <label class="choice" id="leap-wrap" hidden><input type="checkbox" id="leap" name="leap"> 윤달</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field" id="field-date">
+          <legend class="field-label">생년월일</legend>
+          <div class="date-row">
+            <label class="mini"><input type="number" id="year" inputmode="numeric" min="1900" max="2049" placeholder="1990" aria-label="연"> 년</label>
+            <label class="mini"><input type="number" id="month" inputmode="numeric" min="1" max="12" placeholder="1" aria-label="월"> 월</label>
+            <label class="mini"><input type="number" id="day" inputmode="numeric" min="1" max="31" placeholder="1" aria-label="일"> 일</label>
+          </div>
+          <p class="hint">1900년부터 2049년까지 볼 수 있어요.</p>
+          <p class="field-error" id="err-date" role="alert"></p>
+        </fieldset>
+
+        <fieldset class="field" id="field-time">
+          <legend class="field-label">태어난 시각</legend>
+          <div class="time-row">
+            <input type="time" id="time" aria-label="출생 시각">
+            <label class="choice"><input type="checkbox" id="time-unknown"> 시각 모름</label>
+          </div>
+          <details class="sub-details">
+            <summary>상세 입력 (초)</summary>
+            <label class="mini"><input type="number" id="second" inputmode="numeric" min="0" max="59" placeholder="0" aria-label="초"> 초</label>
+          </details>
+          <p class="field-error" id="err-time" role="alert"></p>
+          <div id="ambiguous-box" class="ambiguous" hidden>
+            <p>서머타임 종료 등 표준시 변경으로 이 시각이 두 번 있었습니다. 실제 출생 순간을 고르세요.</p>
+            <div id="ambiguous-options" class="choice-col"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="field" id="field-place">
+          <legend class="field-label">태어난 곳</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="placeKind" value="kr" checked> 국내</label>
+            <label class="choice"><input type="radio" name="placeKind" value="foreign"> 해외</label>
+          </div>
+          <div id="place-kr" class="place-panel">
+            <label class="block-label" for="city">시·도 (기준 도시 · 경도)</label>
+            <select id="city"></select>
+            <label class="block-label" for="kr-lon">정확한 경도를 알면 입력 (선택, 동경 °)</label>
+            <input type="number" id="kr-lon" step="0.01" inputmode="decimal" placeholder="예: 127.05">
+          </div>
+          <div id="place-foreign" class="place-panel" hidden>
+            <label class="block-label" for="zone">IANA 시간대</label>
+            <input type="text" id="zone" list="zone-list" placeholder="America/New_York" autocomplete="off" spellcheck="false">
+            <datalist id="zone-list"></datalist>
+            <p class="field-error" id="err-zone" role="alert"></p>
+            <label class="block-label" for="foreign-lon">경도 (동경 +, 서경 −, −180~180)</label>
+            <input type="number" id="foreign-lon" step="0.01" inputmode="decimal" placeholder="-74.01">
+            <label class="block-label" for="foreign-label">지명 (선택)</label>
+            <input type="text" id="foreign-label" placeholder="뉴욕">
+          </div>
+          <p class="field-error" id="err-longitude" role="alert"></p>
+        </fieldset>
+
+        <fieldset class="field" id="field-sex">
+          <legend class="field-label">성별</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="sex" value="male"> 남</label>
+            <label class="choice"><input type="radio" name="sex" value="female"> 여</label>
+          </div>
+          <p class="hint">10년마다 바뀌는 흐름(대운)의 방향을 정할 때 써요.</p>
+          <p class="field-error" id="err-sex" role="alert"></p>
+        </fieldset>
+
+        <fieldset class="field" id="field-fortune">
+          <legend class="field-label">운세 볼 해</legend>
+          <label class="mini"><input type="number" id="fortune-year" inputmode="numeric" min="1900" max="2049" placeholder="올해" aria-label="운세 볼 해"> 년</label>
+          <p class="hint">비워 두면 올해로 봐요. 1900년부터 2049년까지예요.</p>
+          <p class="field-error" id="err-fortune" role="alert"></p>
+        </fieldset>
+
+        <details class="field settings">
+          <summary class="field-label">계산 방법 바꾸기</summary>
+          <fieldset class="sub-field">
+            <legend>자시 처리</legend>
+            <label class="choice"><input type="radio" name="ziMode" value="nextDay" checked> 정자시 (23시부터 다음 날 일주)</label>
+            <label class="choice"><input type="radio" name="ziMode" value="sameDay"> 야자시 (자정에 일주 변경)</label>
+          </fieldset>
+          <label class="choice"><input type="checkbox" id="lon-correction" checked> 출생지 경도 보정 (지방평균태양시)</label>
+          <label class="choice"><input type="checkbox" id="eot"> 균시차 적용 (지방진태양시)</label>
+        </details>
+
+        <p class="field-error form-error" id="err-form" role="alert"></p>
+        <button type="submit" class="btn-primary" id="calc-btn">내 사주 보기</button>
+      </form>
+
+      <details class="field settings ai-settings" id="ai-settings">
+        <summary class="field-label">AI 풀이(GPT) 설정</summary>
+        <p class="hint">내 OpenAI API 키를 이 브라우저에만 저장해요. 서버로 보내지 않고, 버튼을 누를 때만 OpenAI로 계산된 사주 값이 전송돼요. 생년월일과 출생지 이름은 보내지 않아요.</p>
+        <p class="hint ai-warn"><strong>주의:</strong> 저장한 키는 이 브라우저에 평문으로 남아요. 공용 기기에서는 저장하지 말고, 아래 '저장하지 않고 이번만 사용'을 켜세요. 키는 사용 한도를 설정해 두고, 이상하면 OpenAI에서 바로 폐기하세요.</p>
+        <label class="field-label" for="ai-key">API 키</label>
+        <input type="password" id="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
+        <p class="hint" id="ai-key-state">저장된 키가 없어요.</p>
+        <label class="field-label" for="ai-model">모델</label>
+        <select id="ai-model" hidden></select>
+        <input type="text" id="ai-model-text" autocomplete="off" placeholder="예: gpt-5-mini" hidden>
+        <label class="check-row"><input type="checkbox" id="ai-key-once"> 저장하지 않고 이번만 사용 (탭을 닫으면 사라져요)</label>
+        <div class="choice-row">
+          <button type="button" class="btn-secondary" id="ai-key-save">저장</button>
+          <button type="button" class="btn-secondary" id="ai-key-clear">키 삭제</button>
+        </div>
+        <p class="field-error" id="ai-settings-msg" role="alert"></p>
+      </details>
+    </div>
+
+    <section id="result" class="result" aria-live="polite" hidden>
+      <p id="stale-note" class="stale-note" hidden>입력이 바뀌었습니다. 다시 계산하세요.</p>
+
+      <div id="candidate-box" class="card" hidden>
+        <h2 class="card-title">태어난 시각에 따라 달라지는 사주</h2>
+        <div id="candidate-options" class="choice-col"></div>
+      </div>
+
+      <div class="card chart-card">
+        <h2 class="card-title"><span id="chart-title">나의 여덟 글자</span><span class="title-sub">사주 원국</span></h2>
+        <div class="table-scroll"><table class="chart-table" id="chart-table"></table></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">다섯 기운<span class="title-sub">오행 분포</span></h2>
+        <div id="elements" class="elements"></div>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary class="card-title"><span>땅속에 숨은 글자<span class="title-sub">지장간</span></span></summary>
+          <div class="table-scroll"><table class="hidden-table" id="hidden-table"></table></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">10년마다 바뀌는 흐름<span class="title-sub">대운</span></h2>
+        <p id="daewoon-meta" class="meta"></p>
+        <div class="table-scroll"><table class="daewoon-table" id="daewoon-table"></table></div>
+      </div>
+
+      <div class="card ai-card" id="ai-card">
+        <h2 class="card-title">AI 풀이<span class="title-sub">GPT</span></h2>
+        <div class="choice-row">
+          <button type="button" class="btn-primary" id="ai-btn">✨ AI 풀이 받기</button>
+          <button type="button" class="btn-secondary" id="ai-refresh" hidden>새로 받기</button>
+          <button type="button" class="btn-secondary" id="ai-stop" hidden>멈추기</button>
+        </div>
+        <p class="field-error ai-error" id="ai-error" role="alert"></p>
+        <p class="hint" id="ai-status"></p>
+        <div id="ai-output" class="ai-output" aria-live="polite"></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">풀이</h2>
+        <ul id="interpretation" class="interpretation"></ul>
+      </div>
+
+      <div class="card" id="fortune">
+        <h2 class="card-title">올해와 내년 운세</h2>
+        <div id="fortune-tabs" class="choice-row"></div>
+        <ul id="fortune-body" class="interpretation"></ul>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary class="card-title"><span>어떻게 계산했나요<span class="title-sub">보정 내역</span></span></summary>
+          <dl id="details" class="details-list"></dl>
+        </details>
+      </div>
+      <div class="card share-card">
+        <button type="button" class="btn-primary" id="share-btn" aria-haspopup="dialog">결과 PDF로 받기·보내기</button>
+        <p class="hint">사주·풀이·대운·올해와 내년·12달 운세를 PDF 한 파일로 모아 줘요. 이름은 들어가지 않아요.</p>
+      </div>
+    </section>
+  </main>
+
+
+  <div id="share-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="share-title" aria-describedby="share-status" tabindex="-1">
+      <h2 class="modal-title" id="share-title">어디로 보낼까요?</h2>
+      <ul class="modal-list">
+        <li><button type="button" class="btn-secondary" data-target="email">이메일</button></li>
+        <li><button type="button" class="btn-secondary" data-target="sms">문자</button></li>
+        <li><button type="button" class="btn-secondary" data-target="kakao">카카오톡</button></li>
+        <li><button type="button" class="btn-secondary" data-target="share">기타 공유</button></li>
+        <li><button type="button" class="btn-secondary" data-target="save">PDF 저장</button></li>
+      </ul>
+      <p class="modal-status" id="share-status" role="status" aria-live="polite"></p>
+      <button type="button" class="modal-close" data-close="1">닫기</button>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <p>절입 시각: lunar-javascript 1.7.8, 한국 음력: korean-lunar-calendar 0.4.0 (MIT), PDF: html2pdf.js 0.10.2 (MIT). 결과는 참고용입니다.</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,835 @@
+/* app.js — 입력 검증, 계산 연결, 결과 렌더링 (DOM 접근은 이 파일만) */
+(function (root) {
+  'use strict';
+  var App = root.SajuApp;
+  var doc = root.document;
+  if (!App || !doc) return;
+  var D = App.data, S = App.saju, I = App.interpret, E = App.exporter, AI = App.ai;
+  var $ = function (id) { return doc.getElementById(id); };
+
+  var cal = null, calError = null;
+  try {
+    cal = App.calendar.createCalendar({
+      KoreanLunarCalendar: root.KoreanLunarCalendar, LunarYear: root.LunarYear, Solar: root.Solar, Intl: root.Intl
+    });
+  } catch (e) { calError = e; }
+
+  var state = { aiText: '', instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0 };
+  var PILLAR_KEYS = ['year', 'month', 'day', 'hour'];
+  var PILLAR_NAMES = { year: '연주', month: '월주', day: '일주', hour: '시주' };
+
+  var MESSAGES = {
+    INVALID_DATE: '존재하지 않는 날짜입니다. 연·월·일을 확인하세요.',
+    OUT_OF_RANGE: '지원 범위(양력 1900~2049년) 밖의 날짜입니다.',
+    LEAP_MONTH_INVALID: '그해에는 해당 윤달이 없습니다. 윤달 체크를 확인하세요.',
+    INVALID_TIME: '시각 형식이 올바르지 않습니다 (00:00~23:59).',
+    TIME_GAP: '서머타임 시작·표준시 변경 등으로 이 지역에 존재하지 않은 시각입니다. 출생 시각을 다시 확인하세요.',
+    TIME_AMBIGUOUS: '서머타임 종료 등으로 같은 현지 시각이 두 번 있었습니다. 아래에서 출생 순간을 고르세요.',
+    INVALID_ZONE: '알 수 없는 시간대 이름입니다. 예: America/New_York',
+    INVALID_LONGITUDE: '경도를 −180~180 사이 숫자로 입력하세요 (동경 +, 서경 −).',
+    INVALID_SEX: '성별을 선택하세요.',
+    INVALID_PLACE: '출생지를 선택하세요.',
+    DATE_SKIPPED: '해당 지역에서는 이 날짜가 달력에서 건너뛰어져 존재하지 않습니다.',
+    TZ_DATA_UNAVAILABLE: '이 브라우저의 시간대 데이터가 한국 과거 표준시 이력을 지원하지 않습니다. 다른 최신 브라우저로 시도하세요.',
+    DEPENDENCY_ERROR: '계산 라이브러리를 불러오지 못했습니다. vendor 폴더를 확인하세요.'
+  };
+  var FIELD_TARGET = { date: 'year', time: 'time', zone: 'zone', longitude: null, sex: null, place: null };
+
+  /* ---------- 초기화 ---------- */
+  function init() {
+    var sel = $('city');
+    D.KR_CITIES.forEach(function (c) {
+      var o = doc.createElement('option');
+      o.value = c.id;
+      o.textContent = c.region + ' · ' + c.city + ' (' + c.lon.toFixed(2) + '°E)';
+      sel.appendChild(o);
+    });
+    try {
+      if (Intl.supportedValuesOf) {
+        var dl = $('zone-list');
+        Intl.supportedValuesOf('timeZone').forEach(function (z) {
+          var o = doc.createElement('option'); o.value = z; dl.appendChild(o);
+        });
+      }
+    } catch (e) { /* 목록 미지원 브라우저: 직접 입력 */ }
+
+    var form = $('birth-form');
+    form.addEventListener('submit', function (ev) { ev.preventDefault(); onCalculate(); });
+    form.addEventListener('input', onInputChanged);
+    form.addEventListener('change', onInputChanged);
+    syncControls();
+    if (calError) showFormError(MESSAGES.DEPENDENCY_ERROR);
+    initShare();
+    if (AI) initAi();
+  }
+
+  function radioValue(name) {
+    var el = doc.querySelector('input[name="' + name + '"]:checked');
+    return el ? el.value : null;
+  }
+
+  function syncControls() {
+    var lunar = radioValue('calendar') === 'lunar';
+    $('leap-wrap').hidden = !lunar;
+    if (!lunar) $('leap').checked = false;
+    var unknown = $('time-unknown').checked;
+    $('time').disabled = unknown; $('second').disabled = unknown;
+    var foreign = radioValue('placeKind') === 'foreign';
+    $('place-kr').hidden = foreign; $('place-foreign').hidden = !foreign;
+    var lon = $('lon-correction').checked;
+    $('eot').disabled = !lon;
+  }
+
+  function onInputChanged(ev) {
+    syncControls();
+    var t = ev && ev.target;
+    if (t && t.name === 'ambiguousChoice') return;
+    if (t && /^(year|month|day|time|second|zone|leap|time-unknown)$/.test(t.id || '') || (t && (t.name === 'calendar' || t.name === 'placeKind'))) {
+      state.instantChoice = null;
+      $('ambiguous-box').hidden = true;
+      $('ambiguous-options').textContent = '';
+    }
+    if (state.result) {
+      $('stale-note').hidden = false;
+      $('result').classList.add('is-stale');
+    }
+  }
+
+  /* ---------- 입력 수집 ---------- */
+  function num(id) {
+    var v = $(id).value.trim();
+    if (v === '') return NaN;
+    return Number(v);
+  }
+  // type=number에 잘못된 문자가 있으면 value가 ''가 되므로(validity.badInput) 빈칸과 구분한다
+  function isBadInput(id) {
+    var v = $(id).validity;
+    return !!(v && v.badInput);
+  }
+  // 선택 입력 숫자: 빈칸=null, 잘못된 입력=NaN
+  function optNum(id) {
+    if (isBadInput(id)) return NaN;
+    return $(id).value.trim() === '' ? null : num(id);
+  }
+
+  function collect() {
+    var errors = [];
+    var input = {
+      calendar: radioValue('calendar') === 'lunar' ? 'lunar' : 'solar',
+      date: { year: num('year'), month: num('month'), day: num('day') },
+      leap: $('leap').checked,
+      time: null, place: null, sex: radioValue('sex'), instantChoice: state.instantChoice
+    };
+    if (!Number.isInteger(input.date.year) || !Number.isInteger(input.date.month) || !Number.isInteger(input.date.day)) {
+      errors.push({ field: 'date', message: '연·월·일을 숫자로 입력하세요.' });
+    }
+    if (!$('time-unknown').checked) {
+      var tv = $('time').value;
+      var m = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(tv);
+      if (!m) errors.push({ field: 'time', message: '출생 시각을 입력하거나 “시각 모름”을 선택하세요.' });
+      else {
+        var sec = isBadInput('second') ? NaN : ($('second').value.trim() === '' ? (m[3] ? +m[3] : 0) : num('second'));
+        if (!Number.isInteger(sec) || sec < 0 || sec > 59) errors.push({ field: 'time', message: '초는 0~59 사이 정수입니다.' });
+        input.time = { hour: +m[1], minute: +m[2], second: sec };
+      }
+    }
+    var fy = new Date().getFullYear();
+    if (isBadInput('fortune-year') || $('fortune-year').value.trim() !== '') fy = num('fortune-year');
+    if (!Number.isInteger(fy) || fy < D.MIN_YEAR || fy > D.MAX_YEAR) errors.push({ field: 'fortune', message: '운세 볼 해는 1900~2049 사이 숫자로 적어 주세요.' });
+    else state.fortuneYear = fy;
+    var settings = {
+      ziMode: radioValue('ziMode') === 'sameDay' ? 'sameDay' : 'nextDay',
+      longitudeCorrection: $('lon-correction').checked,
+      equationOfTime: $('lon-correction').checked && $('eot').checked
+    };
+    if (radioValue('placeKind') === 'foreign') {
+      var lonF = optNum('foreign-lon');
+      if (lonF !== null && !isFinite(lonF)) { errors.push({ field: 'longitude', message: MESSAGES.INVALID_LONGITUDE }); lonF = null; }
+      input.place = { kind: 'foreign', label: $('foreign-label').value.trim() || $('zone').value.trim(), zone: $('zone').value.trim(), longitudeDeg: lonF };
+      if (!input.place.zone) errors.push({ field: 'zone', message: '시간대를 입력하세요. 예: America/New_York' });
+      if (settings.longitudeCorrection && lonF === null && !errors.some(function (e) { return e.field === 'longitude'; })) errors.push({ field: 'longitude', message: '경도 보정을 쓰려면 경도를 입력하세요.' });
+    } else {
+      var city = D.KR_CITIES.filter(function (c) { return c.id === $('city').value; })[0] || D.KR_CITIES[0];
+      var over = optNum('kr-lon');
+      if (over !== null && !isFinite(over)) { errors.push({ field: 'longitude', message: MESSAGES.INVALID_LONGITUDE }); over = null; }
+      input.place = { kind: 'kr', label: city.region === city.city ? city.city : city.region + ' ' + city.city, zone: D.KR_ZONE, longitudeDeg: over === null ? city.lon : over, cityLon: city.lon, overridden: over !== null };
+    }
+    if (input.sex !== 'male' && input.sex !== 'female') errors.push({ field: 'sex', message: MESSAGES.INVALID_SEX });
+    return { input: input, settings: settings, errors: errors };
+  }
+
+  /* ---------- 오류 표시 ---------- */
+  function clearErrors() {
+    ['date', 'time', 'zone', 'longitude', 'sex', 'fortune', 'form'].forEach(function (f) { $('err-' + f).textContent = ''; });
+    Array.prototype.forEach.call(doc.querySelectorAll('[aria-invalid="true"]'), function (el) { el.removeAttribute('aria-invalid'); });
+  }
+  function fieldFocusEl(field) {
+    if (field === 'date') return $('year');
+    if (field === 'time') return $('time');
+    if (field === 'zone') return $('zone');
+    if (field === 'longitude') return radioValue('placeKind') === 'foreign' ? $('foreign-lon') : $('kr-lon');
+    if (field === 'fortune') return $('fortune-year');
+    if (field === 'sex') return doc.querySelector('input[name="sex"]');
+    return null;
+  }
+  function showErrors(list) {
+    var first = null;
+    list.forEach(function (e) {
+      var box = $('err-' + (e.field || 'form')) || $('err-form');
+      box.textContent = box.textContent ? box.textContent + ' ' + e.message : e.message;
+      var el = fieldFocusEl(e.field);
+      if (el) { el.setAttribute('aria-invalid', 'true'); if (!first) first = el; }
+    });
+    if (first) first.focus(); else $('err-form').scrollIntoView && $('err-form').scrollIntoView({ block: 'center' });
+  }
+  function showFormError(msg) { $('err-form').textContent = msg; }
+
+  /* ---------- 계산 ---------- */
+  function onCalculate() {
+    clearErrors();
+    if (!cal) { showFormError(MESSAGES.DEPENDENCY_ERROR); return; }
+    var c = collect();
+    if (c.errors.length) { hideResult(); showErrors(c.errors); return; }
+    var r = S.calculateBirth(c.input, c.settings, cal);
+    if (!r.ok) {
+      hideResult();
+      if (r.code === 'TIME_AMBIGUOUS') { renderAmbiguous(r.details.candidates); }
+      var field = r.field && $('err-' + r.field) ? r.field : (r.field === 'place' ? 'form' : r.field);
+      // 국내 출생지에서는 시간대 입력칸(err-zone)이 숨겨져 있으므로 폼 공통 오류로 표시
+      if (field === 'zone' && radioValue('placeKind') !== 'foreign') field = 'form';
+      showErrors([{ field: field || 'form', message: MESSAGES[r.code] || ('계산 오류: ' + r.code) }]);
+      return;
+    }
+    state.result = r.value;
+    state.candidateIndex = 0;
+    state.fortuneTab = 0;
+    renderResult(true);
+  }
+
+  function renderAmbiguous(cands) {
+    var box = $('ambiguous-options');
+    box.textContent = '';
+    cands.forEach(function (cd) {
+      var lab = doc.createElement('label'); lab.className = 'choice';
+      var inp = doc.createElement('input'); inp.type = 'radio'; inp.name = 'ambiguousChoice'; inp.value = String(cd.utcMs);
+      inp.addEventListener('change', function () { state.instantChoice = cd.utcMs; onCalculate(); });
+      lab.appendChild(inp);
+      lab.appendChild(doc.createTextNode(' UTC ' + isoUtc(cd.utcMs) + ' (당시 오프셋 ' + fmtOffset(cd.offsetSec) + ')'));
+      box.appendChild(lab);
+    });
+    $('ambiguous-box').hidden = false;
+  }
+
+  function hideResult() {
+    state.result = null;
+    $('result').hidden = true;
+  }
+
+  /* ---------- 포맷 ---------- */
+  function pad(n, w) { n = String(n); while (n.length < (w || 2)) n = '0' + n; return n; }
+  function fmtDate(d) { return d.year + '-' + pad(d.month) + '-' + pad(d.day); }
+  function fmtClock(c, ms) {
+    var s = pad(c.hour) + ':' + pad(c.minute) + ':' + pad(c.second);
+    if (ms && c.millisecond) s += '.' + pad(c.millisecond, 3);
+    return s;
+  }
+  function fmtOffset(sec) {
+    var sign = sec < 0 ? '−' : '+'; sec = Math.abs(sec);
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return 'UTC' + sign + pad(h) + ':' + pad(m) + (s ? ':' + pad(s) : '');
+  }
+  function fmtMin(m) {
+    var r = Math.round(m * 1000) / 1000;
+    return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + '분';
+  }
+  function isoUtc(ms) { return new Date(ms).toISOString().replace('.000Z', 'Z'); }
+  function localOf(ms, offsetSec) {
+    var f = App.calendar.fieldsOf(ms + offsetSec * 1000);
+    return fmtDate(f) + ' ' + fmtClock(f);
+  }
+  // 절입 현지 시각은 출생 순간이 아니라 '절입 순간'의 오프셋(서머타임 등)으로 환산한다
+  function termText(t, zone) {
+    if (!t) return '-';
+    return t.nameKo + '(' + t.hanja + ') ' + isoUtc(t.utcMs) + ' / 현지 ' + localOf(t.utcMs, cal.offsetAt(t.utcMs, zone));
+  }
+  function el(tag, cls, text) {
+    var e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  function elementKey(i) { return 'el-' + D.ELEMENT_KEYS[i]; }
+
+  /* ---------- 결과 렌더링 ---------- */
+  // fresh=true: 방금 계산한 결과(stale 표시 해제). false: 후보 전환 등 기존 결과 재표시(stale 상태 유지)
+  function renderResult(fresh) {
+    var res = state.result;
+    shareSlot.invalidate();
+    $('result').hidden = false;
+    if (fresh) {
+      $('result').classList.remove('is-stale');
+      $('stale-note').hidden = true;
+      $('ambiguous-box').hidden = !(res.kind === 'timed' && res.candidates[0].ambiguousCandidates);
+    }
+    renderCandidates(res);
+    var cand = res.candidates[state.candidateIndex];
+    renderChart(cand);
+    $('chart-title').textContent = (cand.chart.hour ? '나의 여덟 글자' : '나의 여섯 글자');
+    renderElements(cand);
+    renderHidden(cand);
+    renderDaewoon(res, cand);
+    renderInterpretation(cand);
+    renderFortune(res, cand);
+    renderDetails(res, cand);
+    if (AI) resetAi(res, cand);
+  }
+
+  function renderCandidates(res) {
+    var box = $('candidate-box'), opts = $('candidate-options');
+    opts.textContent = '';
+    if (res.kind !== 'untimed' || res.candidates.length < 2) { box.hidden = true; return; }
+    box.hidden = false;
+    res.candidates.forEach(function (c, i) {
+      var lab = el('label', 'choice');
+      var inp = doc.createElement('input');
+      inp.type = 'radio'; inp.name = 'candidate'; inp.checked = i === state.candidateIndex;
+      inp.addEventListener('change', function () { state.candidateIndex = i; renderResult(false); });
+      lab.appendChild(inp);
+      var ranges = c.ranges.map(function (r) {
+        var nextDay = fmtDate(r.localEnd) !== fmtDate(r.localStart);
+        return '현지 ' + fmtClock(r.localStart) + ' ~ ' + (nextDay ? '다음 날 ' : '') + fmtClock(r.localEnd) + ' 전 (' + fmtOffset(r.offsetSec) + ')';
+      }).join(', ');
+      lab.appendChild(doc.createTextNode(' ' + [c.chart.year, c.chart.month, c.chart.day].map(S.pillarText).join(' ') + ' — ' + ranges));
+      opts.appendChild(lab);
+    });
+  }
+
+  function glyphCell(isStem, idx, extraCls) {
+    var td = el('td', extraCls || '');
+    var ch = isStem ? D.STEMS[idx] : D.BRANCHES[idx];
+    var ko = isStem ? D.STEMS_KO[idx] : D.BRANCHES_KO[idx];
+    var ei = isStem ? D.STEM_ELEMENT[idx] : D.BRANCH_ELEMENT[idx];
+    td.appendChild(el('span', 'glyph ' + elementKey(ei), ch));
+    td.appendChild(el('span', 'reading', ko + ' · ' + D.ELEMENTS[ei]));
+    return td;
+  }
+
+  function renderChart(cand) {
+    var t = $('chart-table');
+    t.textContent = '';
+    var keys = PILLAR_KEYS.filter(function (k) { return cand.chart[k]; });
+    var thead = el('thead'), hr = el('tr');
+    hr.appendChild(el('th', null, ''));
+    keys.forEach(function (k) { var th = el('th', null, PILLAR_NAMES[k]); th.scope = 'col'; hr.appendChild(th); });
+    thead.appendChild(hr); t.appendChild(thead);
+    var tb = el('tbody');
+    var rows = [
+      ['천간 십신', function (k) { var g = cand.relations.pillars[k].stemGod; return el('td', 'ten-god', g ? g.name : '일간'); }],
+      ['천간', function (k) { return glyphCell(true, cand.chart[k].stemIndex, k === 'day' ? 'day-master' : ''); }],
+      ['지지', function (k) { return glyphCell(false, cand.chart[k].branchIndex); }],
+      ['지지 십신', function (k) { return el('td', 'ten-god', cand.relations.pillars[k].branchGod.name); }]
+    ];
+    rows.forEach(function (r) {
+      var tr = el('tr'); var th = el('th', null, r[0]); th.scope = 'row'; tr.appendChild(th);
+      keys.forEach(function (k) { tr.appendChild(r[1](k)); });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+  }
+
+  function renderElements(cand) {
+    var box = $('elements'); box.textContent = '';
+    var e = cand.elements;
+    e.counts.forEach(function (c, i) {
+      var row = el('div', 'element-row');
+      row.appendChild(el('span', 'element-name ' + elementKey(i), D.ELEMENTS[i] + ' ' + D.ELEMENTS_HANJA[i]));
+      var bar = el('div', 'element-bar'); var fill = el('div', 'element-fill ' + elementKey(i));
+      fill.style.width = (e.ratios[i] * 100) + '%';
+      bar.appendChild(fill); row.appendChild(bar);
+      row.appendChild(el('span', 'element-value', c + '자 · ' + Math.round(e.ratios[i] * 100) + '%'));
+      box.appendChild(row);
+    });
+    box.appendChild(el('p', 'element-total', '분모 ' + e.total + '자 (천간·지지 각 1자, 지장간 제외)'));
+  }
+
+  function renderHidden(cand) {
+    var t = $('hidden-table'); t.textContent = '';
+    var thead = el('thead'), hr = el('tr');
+    ['주', '지지', '지장간 (본기부터) · 십신'].forEach(function (h) { hr.appendChild(el('th', null, h)); });
+    thead.appendChild(hr); t.appendChild(thead);
+    var tb = el('tbody');
+    PILLAR_KEYS.forEach(function (k) {
+      if (!cand.chart[k]) return;
+      var tr = el('tr');
+      tr.appendChild(el('th', null, PILLAR_NAMES[k]));
+      var b = cand.chart[k].branchIndex;
+      tr.appendChild(el('td', null, D.BRANCHES[b] + ' ' + D.BRANCHES_KO[b]));
+      tr.appendChild(el('td', null, cand.relations.pillars[k].hidden.map(function (h) {
+        return D.STEMS[h.stemIndex] + ' ' + D.STEMS_KO[h.stemIndex] + '(' + h.tenGod.name + ')';
+      }).join(' · ')));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+  }
+
+  function renderDaewoon(res, cand) {
+    var dw = cand.daewoon;
+    var meta = (dw.forward ? '순행' : '역행') + ' (' + (res.sex === 'male' ? '남' : '여') + ', 연간 ' +
+      (cand.chart.year.stemIndex % 2 === 0 ? '양' : '음') + ')';
+    if (dw.startAge === null) meta += ' · 시각 미상으로 시작 나이 미산출';
+    else {
+      meta += ' · 기준 절입 ' + termText(dw.targetTerm, res.place.zone) + ' · 절입까지 ' + dw.days + '일 (완전한 24시간 기준) · 시작 나이 ' +
+        (dw.startAge === 0 ? '0세 (출생 직후 시작)' : dw.startAge + '세');
+    }
+    $('daewoon-meta').textContent = meta;
+    var t = $('daewoon-table'); t.textContent = '';
+    var hr = el('tr'), gr = el('tr');
+    var th1 = el('th', null, '나이'); th1.scope = 'row'; hr.appendChild(th1);
+    var th2 = el('th', null, '대운'); th2.scope = 'row'; gr.appendChild(th2);
+    dw.items.forEach(function (it) {
+      hr.appendChild(el('td', null, it.startAge === null ? it.k + '번째' : it.startAge + '~' + it.endAge + '세'));
+      var td = el('td');
+      td.appendChild(el('span', elementKey(D.STEM_ELEMENT[it.pillar.stemIndex]), D.STEMS[it.pillar.stemIndex]));
+      td.appendChild(el('span', elementKey(D.BRANCH_ELEMENT[it.pillar.branchIndex]), D.BRANCHES[it.pillar.branchIndex]));
+      gr.appendChild(td);
+    });
+    var tb = el('tbody'); tb.appendChild(hr); tb.appendChild(gr); t.appendChild(tb);
+  }
+
+  function renderInterpretation(cand) {
+    var ul = $('interpretation'); ul.textContent = '';
+    var group = null;
+    I.explain(cand.chart, cand.elements, cand.relations, cand.daewoon).forEach(function (line) {
+      var li = el('li', 'interp-' + line.kind);
+      if (line.title) li.appendChild(el('strong', 'interp-title', line.title));
+      li.appendChild(el('span', 'interp-text', line.text));
+      if (line.detail) li.appendChild(el('span', 'detail', line.detail));
+      if (line.kind === 'daewoonItem') {
+        if (!group) {
+          var gli = el('li', 'interp-daewoon-group');
+          var det = el('details', 'interp-more');
+          det.appendChild(el('summary', null, '10년마다 바뀌는 계절 자세히 보기'));
+          group = el('div', 'interp-daewoon-list');
+          det.appendChild(group); gli.appendChild(det); ul.appendChild(gli);
+        }
+        group.appendChild(li);
+        return;
+      }
+      ul.appendChild(li);
+    });
+  }
+
+  function renderFortune(res, cand) {
+    var years = [state.fortuneYear];
+    if (state.fortuneYear + 1 <= D.MAX_YEAR) years.push(state.fortuneYear + 1);
+    if (state.fortuneTab >= years.length) state.fortuneTab = 0;
+    var tabs = $('fortune-tabs'); tabs.textContent = '';
+    years.forEach(function (y, i) {
+      var lab = el('label', 'choice');
+      var inp = doc.createElement('input');
+      inp.type = 'radio'; inp.name = 'fortuneTab'; inp.checked = i === state.fortuneTab;
+      inp.addEventListener('change', function () { state.fortuneTab = i; renderFortune(res, cand); });
+      lab.appendChild(inp); lab.appendChild(doc.createTextNode(' ' + y + '년'));
+      tabs.appendChild(lab);
+    });
+    var ul = $('fortune-body'); ul.textContent = '';
+    var v = fortuneView(cand, res, years[state.fortuneTab]);
+    if (!v.ok) { var e = el('li'); e.appendChild(el('span', 'interp-text', MESSAGES[v.code] || '운세를 계산하지 못했어요.')); ul.appendChild(e); return; }
+    var li = el('li', 'interp-fortuneYear');
+    var yt = el('strong', 'interp-title');
+    yt.appendChild(el('span', 'fz-year-label', v.year + '년 한 해 운세(세운)'));
+    yt.appendChild(doc.createTextNode(' '));
+    yt.appendChild(el('span', 'fz-ganji', v.ganji));
+    yt.appendChild(doc.createTextNode(' '));
+    yt.appendChild(el('span', 'fz-badge el-' + v.elKey, v.elName));
+    yt.appendChild(doc.createTextNode(' '));
+    yt.appendChild(el('span', 'fz-keyword', v.keyword));
+    li.appendChild(yt);
+    li.appendChild(el('span', 'interp-text', v.sentences.join(' ')));
+    ul.appendChild(li);
+    v.months.forEach(function (mo) {
+      var item = el('li', 'interp-fortuneMonth');
+      var t = el('strong', 'interp-title');
+      t.appendChild(el('span', 'fz-month', mo.month));
+      t.appendChild(doc.createTextNode(' '));
+      t.appendChild(el('span', 'fz-term', mo.term));
+      t.appendChild(doc.createTextNode(' '));
+      t.appendChild(el('span', 'fz-ganji', mo.ganji));
+      t.appendChild(doc.createTextNode(' '));
+      t.appendChild(el('span', 'fz-keyword', mo.keyword));
+      item.appendChild(t);
+      item.appendChild(el('span', 'interp-text', mo.sentences.join(' ')));
+      ul.appendChild(item);
+    });
+    var note = el('li', 'interp-disclaimer');
+    note.appendChild(el('span', 'interp-text', I.DISCLAIMER));
+    ul.appendChild(note);
+  }
+
+  function renderDetails(res, cand) {
+    var dl = $('details'); dl.textContent = '';
+    function row(k, v) { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); }
+    var inDate = fmtDate(res.inputDate) + (res.calendar === 'lunar' ? ' (음력' + (res.leap ? ' 윤달' : '') + ')' : ' (양력)');
+    row('입력 날짜', inDate);
+    row('변환 양력', fmtDate(res.solarDate));
+    row('출생지', res.place.label + (res.place.kind === 'kr' && res.place.overridden ? ' (경도 직접 입력)' : ''));
+    row('시간대', res.place.zone);
+    row('설정', (res.settings.ziMode === 'sameDay' ? '야자시' : '정자시') + ' · 경도 보정 ' + (res.settings.longitudeCorrection ? '켬' : '끔') +
+      ' · 균시차 ' + (res.settings.equationOfTime ? '켬' : '끔'));
+    row('경도', res.place.longitudeDeg === null || res.place.longitudeDeg === undefined ? '-' : res.place.longitudeDeg + '°');
+    if (res.kind === 'timed') {
+      var a = cand.applied;
+      row('현지 시각', fmtDate(a.localClock) + ' ' + fmtClock(a.localClock));
+      row('당시 UTC 오프셋', fmtOffset(a.offsetSec));
+      row('서머타임', a.dst.known ? (a.dst.minutes ? '적용 +' + a.dst.minutes + '분' : '없음') : '구분 정보 없음');
+      row('실제 UTC 순간', isoUtc(cand.instantMs));
+      row('경도 보정', res.settings.longitudeCorrection ? fmtMin(a.longitudeCorrectionMin) : '끔');
+      row('균시차', res.settings.equationOfTime ? fmtMin(a.equationOfTimeMin) : '끔');
+      row('총 보정', fmtMin(a.totalCorrectionMin));
+      row('적용 시각 (일·시주)', fmtDate(a.clock) + ' ' + fmtClock(a.clock, true));
+      row('자시 적용 후 일주 날짜', fmtDate(cand.pillarDate) + (fmtDate(cand.pillarDate) !== fmtDate(a.clock) ? ' (자시로 다음 날 적용)' : ''));
+      var b = cand.yearMonthBasis;
+      row('연주 기준 입춘', termText(b.lichun, res.place.zone) + ' — 출생이 같거나 이후');
+      row('월주 기준 절입', termText(b.term, res.place.zone) + ' — 출생이 같거나 이후');
+      row('다음 절입', termText(b.nextTerm, res.place.zone) + ' — 출생이 이전');
+    } else {
+      row('출생 시각', '모름 — 시주·보정 시각·대운 시작 나이 미산출');
+      res.intervals.forEach(function (iv, i) {
+        row('가능 UTC 구간 ' + (i + 1), isoUtc(iv.startMs) + ' ~ ' + isoUtc(iv.endMs) + ' 전 (' + fmtOffset(iv.offsetSec) + ')');
+      });
+      row('선택 후보 일주 날짜', fmtDate(cand.pillarDate));
+    }
+  }
+
+
+  /* 운세 화면·PDF 공용 표시 데이터 */
+  function fortuneView(cand, res, year) {
+    var r = S.getFortune(cand.chart, year, res.place.zone, cal);
+    if (!r.ok) return { ok: false, code: r.code };
+    var f = r.value, w = I.fortune(f), si = D.STEM_ELEMENT[f.pillar.stemIndex];
+    return {
+      ok: true, year: f.year, ganji: S.pillarText(f.pillar), elKey: D.ELEMENT_KEYS[si],
+      elName: D.ELEMENTS[si] + '(' + I.EL_SHORT[si] + ')의 해', keyword: w.yearKeyword, sentences: w.yearSentences,
+      months: f.months.map(function (m, i) {
+        return {
+          month: m.term.month + '월', term: m.term.day + '일 ' + m.term.nameKo + '(' + w.months[i].termEasy + ')',
+          ganji: S.pillarText(m.pillar), keyword: w.months[i].keyword, sentences: w.months[i].sentences
+        };
+      })
+    };
+  }
+
+  /* ---------- PDF 받기·보내기 ---------- */
+  var shareOpener = null, shareBusy = false;
+  var TARGET_LABEL = { email: '이메일', sms: '문자', kakao: '카카오톡', share: '공유', save: 'PDF 저장' };
+
+  function fortuneYears() {
+    var ys = [state.fortuneYear];
+    if (state.fortuneYear + 1 <= D.MAX_YEAR) ys.push(state.fortuneYear + 1);
+    return ys;
+  }
+  function buildShareModel() {
+    var res = state.result, cand = res.candidates[state.candidateIndex];
+    var keys = PILLAR_KEYS.filter(function (k) { return cand.chart[k]; });
+    function glyph(isStem, idx) {
+      var ei = isStem ? D.STEM_ELEMENT[idx] : D.BRANCH_ELEMENT[idx];
+      return { ch: isStem ? D.STEMS[idx] : D.BRANCHES[idx], ko: isStem ? D.STEMS_KO[idx] : D.BRANCHES_KO[idx], el: D.ELEMENTS[ei], key: D.ELEMENT_KEYS[ei] };
+    }
+    var dw = cand.daewoon, lines = I.explain(cand.chart, cand.elements, cand.relations, dw);
+    var fortunes = fortuneYears().map(function (y) { return fortuneView(cand, res, y); }).filter(function (v) { return v.ok; });
+    var sd = res.solarDate;
+    var model = {
+      cover: { dateText: sd.year + '년 ' + sd.month + '월 ' + sd.day + '일' + (res.calendar === 'lunar' ? ' (음력으로 입력)' : ''), sexText: res.sex === 'male' ? '남성' : '여성', placeText: res.place.label },
+      chart: keys.map(function (k) {
+        var g = cand.relations.pillars[k];
+        return { name: PILLAR_NAMES[k], stemGod: g.stemGod ? g.stemGod.name : '일간', stem: glyph(true, cand.chart[k].stemIndex), branch: glyph(false, cand.chart[k].branchIndex), branchGod: g.branchGod.name };
+      }),
+      elements: cand.elements.counts.map(function (c, i) {
+        return { name: D.ELEMENTS[i] + ' ' + D.ELEMENTS_HANJA[i], key: D.ELEMENT_KEYS[i], count: c, pct: Math.round(cand.elements.ratios[i] * 100) };
+      }),
+      interp: lines.filter(function (l) { return l.kind !== 'daewoonIntro' && l.kind !== 'daewoonItem' && l.kind !== 'disclaimer'; }),
+      daewoon: {
+        meta: (dw.forward ? '순행' : '역행') + (dw.startAge === null ? ' · 시각을 몰라 시작 나이는 알 수 없어요' : ' · 시작 나이 ' + dw.startAge + '세'),
+        items: dw.items.map(function (it) {
+          return { age: it.startAge === null ? it.k + '번째' : it.startAge + '~' + it.endAge + '세',
+            stem: D.STEMS[it.pillar.stemIndex], stemKey: D.ELEMENT_KEYS[D.STEM_ELEMENT[it.pillar.stemIndex]],
+            branch: D.BRANCHES[it.pillar.branchIndex], branchKey: D.ELEMENT_KEYS[D.BRANCH_ELEMENT[it.pillar.branchIndex]] };
+        }),
+        lines: lines.filter(function (l) { return l.kind === 'daewoonIntro' || l.kind === 'daewoonItem'; })
+      },
+      fortunes: fortunes,
+      ai: state.aiText ? AI.parseBlocks(state.aiText) : null,
+      disclaimer: I.DISCLAIMER
+    };
+    var f0 = fortunes[0];
+    var summary = E.summaryText({
+      dateText: sd.year + '.' + pad(sd.month) + '.' + pad(sd.day), sexText: model.cover.sexText, placeText: res.place.label,
+      chartText: keys.map(function (k) { return S.pillarText(cand.chart[k]); }).join(' '),
+      elementsText: cand.elements.counts.map(function (c, i) { return D.ELEMENTS[i] + c; }).join(' '),
+      year: f0 ? f0.year : null, yearKeyword: f0 ? f0.keyword : '', yearLine: f0 ? f0.sentences[0] : ''
+    });
+    return { model: model, summary: summary, fileName: E.pdfFileName(sd) };
+  }
+
+  function loadHtml2pdf() {
+    if (root.html2pdf) return Promise.resolve();
+    return new Promise(function (ok, fail) {
+      var sc = doc.createElement('script');
+      sc.src = 'vendor/html2pdf.bundle.min.js';
+      sc.onload = ok;
+      sc.onerror = function () { fail(new Error('PDF 도구를 불러오지 못했어요. vendor 폴더를 확인해 주세요.')); };
+      doc.head.appendChild(sc);
+    });
+  }
+  function makePdf(built, ctl) {
+    function check() { if (ctl && ctl.cancelled) { var e = new Error('cancelled'); e.code = 'ABORTED'; throw e; } }
+    return loadHtml2pdf().then(function () {
+      check();
+      var host = el('div', 'pdf-host');
+      host.appendChild(E.buildPdfNode(doc, built.model));
+      doc.body.appendChild(host);
+      // 화면이 스크롤된 채로 그리면 html2canvas가 빈 쪽을 만들므로 맨 위로 올렸다가 되돌린다
+      var sx = root.pageXOffset || 0, sy = root.pageYOffset || 0;
+      root.scrollTo(0, 0);
+      function restore() { host.remove(); root.scrollTo(sx, sy); }
+      var ready = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
+      return ready.then(function () {
+        check();
+        // 캔버스 한 변이 16384px를 넘으면 브라우저가 빈 그림을 만들므로, 쪽 나눔 여백(약 +40%)까지 계산해 배율을 낮춘다
+        var scale = Math.max(1, Math.min(2, 14000 / (host.offsetHeight * 1.5 || 1)));
+        return root.html2pdf().set({
+          margin: [12, 10, 14, 10], filename: built.fileName, image: { type: 'jpeg', quality: 0.95 },
+          html2canvas: { scale: scale, useCORS: true, backgroundColor: '#ffffff', windowWidth: 718, scrollX: 0, scrollY: 0 },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['css', 'legacy'], before: '.pdf-break', avoid: '.pdf-avoid' }
+        }).from(host.firstChild).outputPdf('blob');
+      }).then(function (blob) { restore(); return blob; }, function (e) { restore(); throw e; });
+    }).then(function (blob) {
+      var file;
+      try { file = new root.File([blob], built.fileName, { type: 'application/pdf' }); } catch (e) { file = null; }
+      return { blob: blob, file: file };
+    });
+  }
+  /* 실패한 PDF는 칸에서 빠져 다음에 새로 만든다. 결과·AI 풀이가 바뀌면 invalidate, 모달을 닫으면 진행 중 작업을 취소한다. */
+  var shareSlot = AI.makeSlot(function () {
+    var built = buildShareModel(), ctl = { cancelled: false };
+    return { built: built, promise: makePdf(built, ctl), cancel: function () { ctl.cancelled = true; } };
+  });
+  function getShare() { return shareSlot.get(); }
+
+  function shareStatus(msg) { $('share-status').textContent = msg; }
+  function modalButtons() { return Array.prototype.slice.call($('share-modal').querySelectorAll('button')); }
+  function openShare() {
+    shareOpener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : $('share-btn');
+    var m = $('share-modal');
+    m.hidden = false;
+    Array.prototype.forEach.call(doc.body.children, function (c) { if (c !== m && 'inert' in c) c.inert = true; });
+    shareStatus('');
+    try { getShare(); } catch (e) { shareStatus('PDF를 준비하지 못했어요. 다시 시도해 주세요.'); }
+    modalButtons()[0].focus();
+  }
+  function closeShare() {
+    $('share-modal').hidden = true;
+    shareSlot.cancelPending();
+    Array.prototype.forEach.call(doc.body.children, function (c) { if ('inert' in c) c.inert = false; });
+    if (shareOpener && shareOpener.focus) shareOpener.focus();
+  }
+  function downloadPdf(blob, name) {
+    var url = root.URL.createObjectURL(blob);
+    var a = doc.createElement('a');
+    a.href = url; a.download = name; doc.body.appendChild(a); a.click(); a.remove();
+    root.setTimeout(function () { root.URL.revokeObjectURL(url); }, 10000);
+  }
+  function onShareTarget(target) {
+    if (shareBusy) return;
+    shareBusy = true;
+    $('share-modal').setAttribute('aria-busy', 'true');
+    shareStatus('PDF를 만드는 중이에요. 잠시만 기다려 주세요.');
+    var c;
+    try { c = getShare(); } catch (e) { shareBusy = false; shareStatus('PDF를 만들지 못했어요. 다시 시도해 주세요.'); return; }
+    var label = TARGET_LABEL[target], b = c.built, nav = root.navigator;
+    c.promise.then(function (pdf) {
+      if (target === 'save') { downloadPdf(pdf.blob, b.fileName); shareStatus('PDF를 저장했어요: ' + b.fileName); return; }
+      var data = pdf.file ? { files: [pdf.file], title: '사주 풀이 정리본', text: b.summary } : null;
+      var canShare = false;
+      try { canShare = !!(data && nav.share && nav.canShare && nav.canShare({ files: data.files })); } catch (e) { canShare = false; }
+      function fallback() {
+        downloadPdf(pdf.blob, b.fileName);
+        if (target === 'email') {
+          shareStatus('PDF를 저장했어요. 메일 앱이 열리면 저장된 ' + b.fileName + '을 첨부해 주세요.');
+          root.location.href = 'mailto:?subject=' + encodeURIComponent('사주 풀이 정리본') + '&body=' + encodeURIComponent(b.summary);
+        } else if (target === 'sms') {
+          shareStatus('PDF를 저장했어요. 문자 앱에는 요약만 들어가요. 파일은 직접 첨부해 주세요.');
+          root.location.href = 'sms:?&body=' + encodeURIComponent(b.summary);
+        } else if (target === 'kakao') {
+          shareStatus('PDF를 저장했어요. 카카오톡을 열고 저장한 파일을 보내 주세요.');
+        } else {
+          shareStatus('이 기기에서는 바로 공유할 수 없어서 PDF를 저장했어요.');
+        }
+      }
+      if (!canShare) { fallback(); return; }
+      shareStatus('공유창이 열리면 ' + (target === 'share' ? '보낼 앱' : "'" + label + "'") + '을(를) 골라 주세요.');
+      return nav.share(data).then(function () { shareStatus('공유창을 닫았어요.'); }, function (e) {
+        if (e && e.name === 'AbortError') shareStatus('보내기를 취소했어요.'); else fallback();
+      });
+    }).catch(function (e) {
+      shareStatus((e && e.message) || 'PDF를 만들지 못했어요. 다시 시도해 주세요.');
+    }).then(function () { shareBusy = false; $('share-modal').removeAttribute('aria-busy'); });
+  }
+  /* ---------- AI 풀이(GPT) ---------- */
+  var keyGuard = AI.makeGuard(), aiStore = null, aiCtl = null, aiBusy = false, aiCtx = null;   // aiCtx: { payload, key(cache) }
+  function aiStatus(msg) { $('ai-status').textContent = msg || ''; }
+  function aiError(msg) { $('ai-error').textContent = msg || ''; }
+  function aiModel() {
+    var sel = $('ai-model'), tx = $('ai-model-text');
+    return (sel.hidden ? tx.value : sel.value).trim() || aiStore.getModel();
+  }
+  function showAiText(text) {
+    var out = $('ai-output'); out.textContent = '';
+    var ul = null;
+    AI.parseBlocks(text).forEach(function (b) {
+      if (b.type === 'h') { ul = null; out.appendChild(el('h3', null, b.text)); }
+      else if (b.type === 'li') { if (!ul) { ul = el('ul'); out.appendChild(ul); } ul.appendChild(el('li', null, b.text)); }
+      else { ul = null; out.appendChild(el('p', null, b.text)); }
+    });
+  }
+  function refreshAiKeyState() {
+    var k = aiStore.getKey();
+    $('ai-key-state').textContent = !k ? '저장된 키가 없어요.'
+      : (aiStore.isSessionKey() ? '이번 탭에서만 쓰는 키: ••••' : '이 기기에 저장된 키: ••••') + AI.lastFour(k);
+    $('ai-key').value = '';
+  }
+  function fillModels(list, selected) {
+    var sel = $('ai-model'), tx = $('ai-model-text');
+    sel.textContent = '';
+    if (list && list.length) {
+      list.forEach(function (id) { var o = doc.createElement('option'); o.value = id; o.textContent = id; sel.appendChild(o); });
+      sel.value = list.indexOf(selected) >= 0 ? selected : AI.pickDefaultModel(list);
+      sel.hidden = false; tx.hidden = true;
+    } else {
+      sel.hidden = true; tx.hidden = false; tx.value = selected || '';
+    }
+  }
+  function initAi() {
+    var ls = null, ss = null;
+    try { ls = root.localStorage; } catch (e) { ls = null; }
+    try { ss = root.sessionStorage; } catch (e) { ss = null; }
+    aiStore = AI.makeStore(ls || { getItem: function () { return null; }, setItem: function () { throw new Error('x'); }, removeItem: function () {} }, ss);
+    refreshAiKeyState();
+    var saved = aiStore.getModels();
+    fillModels(saved, aiStore.getModel());
+    $('ai-model').addEventListener('change', function () { aiStore.setModel($('ai-model').value); });
+    $('ai-model-text').addEventListener('change', function () { aiStore.setModel($('ai-model-text').value.trim()); });
+    $('ai-key-clear').addEventListener('click', function () {
+      keyGuard.next();   // 진행 중이던 모델 목록 응답은 버린다
+      aiStore.clearKey(); refreshAiKeyState(); fillModels([], aiStore.getModel());
+      $('ai-settings-msg').textContent = '키를 지웠어요.';
+    });
+    $('ai-key-save').addEventListener('click', function () {
+      var k = $('ai-key').value.trim(), msg = $('ai-settings-msg');
+      if (!k) { msg.textContent = '키를 입력해 주세요.'; return; }
+      var once = $('ai-key-once').checked;
+      if (!aiStore.setKey(k, !once)) { msg.textContent = '이 브라우저에서는 키를 저장할 수 없어요.'; return; }
+      refreshAiKeyState();
+      msg.textContent = '모델 목록을 가져오는 중이에요...';
+      var tk = keyGuard.next();
+      AI.listModels(root.fetch.bind(root), k).then(function (ids) {
+        if (!keyGuard.isCurrent(tk)) return;
+        if (!ids.length) throw new Error('empty');
+        aiStore.setModels(ids);
+        var cur = aiStore.getModel();
+        var use = ids.indexOf(cur) >= 0 ? cur : AI.pickDefaultModel(ids);
+        aiStore.setModel(use); fillModels(ids, use);
+        msg.textContent = (once ? '이번 탭에서만 쓰도록 담았어요. 모델: ' : '저장했어요. 모델: ') + use;
+      }, function (e) {
+        if (!keyGuard.isCurrent(tk)) return;
+        fillModels([], aiStore.getModel());
+        msg.textContent = '키는 저장했어요. 모델 목록은 못 가져왔어요(' + (e && e.code === 'UNAUTHORIZED' ? '키 확인 필요' : '네트워크') + '). 모델 이름을 직접 적어 주세요.';
+      }).catch(function () {
+        if (!keyGuard.isCurrent(tk)) return;
+        fillModels([], aiStore.getModel());
+        msg.textContent = '키는 저장했어요. 모델 이름을 직접 적어 주세요.';
+      });
+    });
+    $('ai-btn').addEventListener('click', function () { runAi(false); });
+    $('ai-refresh').addEventListener('click', function () { runAi(true); });
+    $('ai-stop').addEventListener('click', function () { if (aiCtl) aiCtl.abort(); });
+  }
+  function aiPayload(res, cand) {
+    var ys = fortuneYears(), fs = [];
+    ys.forEach(function (y) { var r = S.getFortune(cand.chart, y, res.place.zone, cal); if (r.ok) fs.push(r.value); });
+    return AI.buildPayload({ sex: res.sex, chart: cand.chart, elements: cand.elements, relations: cand.relations, daewoon: cand.daewoon, fortunes: fs });
+  }
+  /* 결과가 다시 그려질 때: 진행 중 요청 중단, 캐시가 있으면 보여 주기 */
+  function resetAi(res, cand) {
+    if (aiCtl) { try { aiCtl.abort(); } catch (e) { /* 무시 */ } }
+    aiBusy = false; aiCtl = null;
+    aiError(''); aiStatus(''); state.aiText = '';
+    $('ai-output').textContent = '';
+    $('ai-stop').hidden = true; $('ai-btn').disabled = false;
+    try { aiCtx = { payload: aiPayload(res, cand) }; } catch (e) { aiCtx = null; }
+    var hit = null;
+    if (aiCtx && aiModel()) { aiCtx.key = AI.cacheKey(aiCtx.payload, aiModel()); hit = aiStore.getCache(aiCtx.key); }
+    $('ai-btn').hidden = !!hit; $('ai-refresh').hidden = !hit;
+    if (hit) { state.aiText = hit; showAiText(hit); aiStatus('저장해 둔 풀이예요. 새로 받으려면 "새로 받기"를 눌러요.'); }
+  }
+  function runAi(force) {
+    if (aiBusy || !state.result) return;
+    aiError('');
+    var key = aiStore.getKey(), model = aiModel();
+    if (!key) { aiError(AI.ERR_TEXT.NO_KEY); var d = $('ai-settings'); d.open = true; return; }
+    if (!model) { aiError('모델을 골라 주세요. 설정에서 키를 저장하면 목록이 나와요.'); $('ai-settings').open = true; return; }
+    var res = state.result, cand = res.candidates[state.candidateIndex];
+    var payload = aiPayload(res, cand), ck = AI.cacheKey(payload, model);
+    if (!force) {
+      var hit = aiStore.getCache(ck);
+      if (hit) { state.aiText = hit; showAiText(hit); shareSlot.invalidate(); return; }
+    }
+    state.aiText = ''; shareSlot.invalidate();   // 받는 동안·실패 뒤에는 이전 풀이도 PDF에 섞이지 않게
+    aiBusy = true; aiCtl = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+    var myCtl = aiCtl;
+    $('ai-btn').disabled = true; $('ai-btn').hidden = false; $('ai-refresh').hidden = true; $('ai-stop').hidden = false;
+    aiStatus('AI가 풀이를 쓰는 중이에요...');
+    $('ai-output').textContent = '';
+    AI.streamChat(root.fetch.bind(root), {
+      key: key, model: model, messages: AI.buildMessages(payload), signal: myCtl ? myCtl.signal : undefined,
+      onDelta: function (t, all) { if (aiCtl === myCtl) showAiText(all); }
+    }).then(function (text) {
+      if (aiCtl !== myCtl) return;
+      state.aiText = text; showAiText(text); aiStore.setCache(ck, text); shareSlot.invalidate();
+      aiStatus('다 됐어요. 참고용으로만 봐 주세요.');
+      $('ai-btn').hidden = true; $('ai-refresh').hidden = false;
+    }, function (e) {
+      if (aiCtl !== myCtl) return;
+      var partial = $('ai-output').textContent;
+      state.aiText = ''; shareSlot.invalidate();
+      aiError((e && e.message) || AI.ERR_TEXT.HTTP);
+      aiStatus(partial ? '여기까지 받은 내용은 저장하지 않았어요. 아래 기본 풀이는 그대로예요.' : '아래 기본 풀이는 그대로 볼 수 있어요.');
+      if (!partial) $('ai-output').textContent = '';
+    }).then(function () {
+      if (aiCtl !== myCtl) return;
+      aiBusy = false; aiCtl = null; $('ai-stop').hidden = true; $('ai-btn').disabled = false;
+    });
+  }
+
+  function initShare() {
+    var m = $('share-modal');
+    $('share-btn').addEventListener('click', openShare);
+    m.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (t.getAttribute && t.getAttribute('data-close')) { closeShare(); return; }
+      var tg = t.closest && t.closest('[data-target]');
+      if (tg) onShareTarget(tg.getAttribute('data-target'));
+    });
+    m.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); closeShare(); return; }
+      if (ev.key !== 'Tab') return;
+      var bs = modalButtons(), first = bs[0], last = bs[bs.length - 1];
+      if (ev.shiftKey && doc.activeElement === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && doc.activeElement === last) { ev.preventDefault(); first.focus(); }
+      else if (bs.indexOf(doc.activeElement) < 0) { ev.preventDefault(); first.focus(); }
+    });
+  }
+
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
+})(globalThis);

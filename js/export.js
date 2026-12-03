@@ -1,0 +1,141 @@
+/* export.js — 공유용 요약 문장, PDF 파일명, PDF 전용 레이아웃(A4). DOM 객체는 매개변수(doc)로만 받는다. */
+(function (root) {
+  'use strict';
+  var App = root.SajuApp;
+  if (!App) return;
+
+  var MAX_SUMMARY = 300;
+
+  function pad(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+
+  /* saju-YYYYMMDD.pdf (양력 생년월일) */
+  function pdfFileName(solarDate) {
+    return 'saju-' + solarDate.year + pad(solarDate.month) + pad(solarDate.day) + '.pdf';
+  }
+
+  /* 문자·이메일 본문용 요약. 이름 없음. 300자 이내(넘으면 연운세 문장을 줄이고, 그래도 넘으면 …로 자른다). */
+  function summaryText(m) {
+    var head = '[사주 풀이 요약]';
+    var line1 = m.dateText + ' · ' + m.sexText + ' · ' + m.placeText;
+    var line2 = '사주 ' + m.chartText;
+    var line3 = '오행 ' + m.elementsText;
+    var tail = '재미와 참고용이에요. 자세한 내용은 PDF로 확인해요.';
+    var yearLine = m.year ? m.year + '년 키워드: ' + m.yearKeyword + (m.yearLine ? ' - ' + m.yearLine : '') : '';
+    function join(y) { return [head, line1, line2, line3, y, tail].filter(Boolean).join('\n'); }
+    var s = join(yearLine);
+    if (s.length > MAX_SUMMARY && m.year) s = join(m.year + '년 키워드: ' + m.yearKeyword);
+    if (s.length > MAX_SUMMARY) s = s.slice(0, MAX_SUMMARY - 1) + '…';
+    return s;
+  }
+
+  /* ---------- PDF 전용 DOM (라이트 테마 고정, 너비 794px = A4 96dpi) ---------- */
+  function buildPdfNode(doc, m) {
+    function el(tag, cls, text) {
+      var e = doc.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined && text !== null) e.textContent = text;
+      return e;
+    }
+    var root = el('div', 'pdf-doc');
+
+    /* 표지 */
+    var cover = el('section', 'pdf-cover');
+    cover.appendChild(el('p', 'pdf-kicker', '사주 풀이 정리본'));
+    cover.appendChild(el('h1', 'pdf-title', m.cover.dateText));
+    cover.appendChild(el('p', 'pdf-sub', m.cover.sexText + ' · ' + m.cover.placeText));
+    var tbl = el('table', 'pdf-chart');
+    var thead = el('thead'), hr = el('tr');
+    m.chart.forEach(function (c) { hr.appendChild(el('th', null, c.name)); });
+    thead.appendChild(hr); tbl.appendChild(thead);
+    var tb = el('tbody');
+    [['stemGod', 'god'], ['stem', 'glyph'], ['branch', 'glyph'], ['branchGod', 'god']].forEach(function (row) {
+      var tr = el('tr');
+      m.chart.forEach(function (c) {
+        var td = el('td');
+        if (row[1] === 'god') td.appendChild(el('span', 'pdf-god', c[row[0]]));
+        else {
+          var g = c[row[0]];
+          td.appendChild(el('span', 'pdf-glyph el-' + g.key, g.ch));
+          td.appendChild(el('span', 'pdf-reading', g.ko + ' · ' + g.el));
+        }
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); cover.appendChild(tbl);
+    var els = el('div', 'pdf-elements');
+    m.elements.forEach(function (e) {
+      var row = el('div', 'pdf-el-row');
+      row.appendChild(el('span', 'pdf-el-name el-' + e.key, e.name));
+      var bar = el('span', 'pdf-el-bar'), fill = el('span', 'pdf-el-fill bg-' + e.key);
+      fill.style.width = e.pct + '%';
+      bar.appendChild(fill); row.appendChild(bar);
+      row.appendChild(el('span', 'pdf-el-val', e.count + '자'));
+      els.appendChild(row);
+    });
+    cover.appendChild(els);
+    cover.appendChild(el('p', 'pdf-note', m.disclaimer));
+    root.appendChild(cover);
+
+    function section(title, brk) {
+      var s = el('section', 'pdf-section' + (brk ? ' pdf-break' : ''));
+      s.appendChild(el('h2', 'pdf-h2', title));
+      root.appendChild(s);
+      return s;
+    }
+    function item(parent, titleNodes, text, detail, cls) {
+      var d = el('div', 'pdf-item pdf-avoid' + (cls ? ' ' + cls : ''));
+      if (titleNodes) { var t = el('div', 'pdf-item-title'); titleNodes.forEach(function (n) { t.appendChild(n); t.appendChild(doc.createTextNode(' ')); }); d.appendChild(t); }
+      d.appendChild(el('p', 'pdf-text', text));
+      if (detail) d.appendChild(el('p', 'pdf-detail', detail));
+      parent.appendChild(d);
+    }
+
+    /* 풀이 */
+    var s1 = section('풀이', true);
+    m.interp.forEach(function (l) { item(s1, l.title ? [el('strong', null, l.title)] : null, l.text, l.detail); });
+
+    /* AI 풀이 (있을 때만) */
+    if (m.ai && m.ai.length) {
+      var sa = section('AI 풀이 (GPT)', true);
+      var ul = null;
+      m.ai.forEach(function (b) {
+        if (b.type === 'h') { ul = null; sa.appendChild(el('h3', 'pdf-ai-h', b.text)); return; }
+        if (b.type === 'li') {
+          if (!ul) { ul = el('ul', 'pdf-text'); sa.appendChild(ul); }
+          ul.appendChild(el('li', null, b.text)); return;
+        }
+        ul = null; sa.appendChild(el('p', 'pdf-text', b.text));
+      });
+    }
+
+    /* 대운 */
+    var s2 = section('10년마다 바뀌는 흐름 (대운)', true);
+    s2.appendChild(el('p', 'pdf-meta', m.daewoon.meta));
+    var dt = el('table', 'pdf-dw'), dh = el('tr'), dg = el('tr');
+    m.daewoon.items.forEach(function (it) {
+      dh.appendChild(el('td', 'pdf-dw-age', it.age));
+      var td = el('td');
+      td.appendChild(el('span', 'el-' + it.stemKey, it.stem)); td.appendChild(el('span', 'el-' + it.branchKey, it.branch));
+      dg.appendChild(td);
+    });
+    var dtb = el('tbody'); dtb.appendChild(dh); dtb.appendChild(dg); dt.appendChild(dtb); s2.appendChild(dt);
+    m.daewoon.lines.forEach(function (l) { item(s2, [el('strong', null, l.title)], l.text, l.detail); });
+
+    /* 운세 */
+    m.fortunes.forEach(function (f, i) {
+      var s = section(f.year + '년 운세', true);
+      var yt = [el('strong', null, f.year + '년 한 해 운세(세운)'), el('span', 'fz-ganji', f.ganji), el('span', 'fz-badge el-' + f.elKey, f.elName), el('span', 'fz-keyword', f.keyword)];
+      item(s, yt, f.sentences.join(' '), '', 'pdf-year');
+      f.months.forEach(function (mo) {
+        item(s, [el('strong', null, mo.month), el('span', 'pdf-term', mo.term), el('span', 'fz-ganji', mo.ganji), el('span', 'fz-keyword', mo.keyword)], mo.sentences.join(' '), '', 'pdf-month');
+      });
+    });
+    var end = el('section', 'pdf-section');
+    end.appendChild(el('p', 'pdf-note', m.disclaimer));
+    root.appendChild(end);
+    return root;
+  }
+
+  App.exporter = Object.freeze({ pdfFileName: pdfFileName, summaryText: summaryText, buildPdfNode: buildPdfNode, MAX_SUMMARY: MAX_SUMMARY });
+})(globalThis);
