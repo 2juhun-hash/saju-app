@@ -40,6 +40,78 @@
     return s;
   }
 
+
+  /* ---------- 11차 지침 보고서: 화면·PDF 공용 섹션 그리기 ----------
+     body(parent, block, fallbackText): 풀이 칸 본문을 그리는 함수(화면은 AI 갱신 연결, PDF는 확정 문장) */
+  function reportSectionNode(doc, sec, body, opts) {
+    opts = opts || {};
+    function el(tag, cls, text) {
+      var e = doc.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined && text !== null) e.textContent = text;
+      return e;
+    }
+    var node = el('section', 'rep-section' + (opts.cls ? ' ' + opts.cls : ''));
+    node.id = (opts.idPrefix || 'rep-') + sec.id;
+    var h = el('h2', 'rep-h2' + (opts.hCls ? ' ' + opts.hCls : ''));
+    h.appendChild(el('span', 'rep-no', sec.no + '.'));
+    h.appendChild(doc.createTextNode(' ' + sec.title));
+    node.appendChild(h);
+    node.appendChild(el('p', 'rep-lead', sec.lead));
+    sec.blocks.forEach(function (b) {
+      if (b.type === 'table') {
+        var wrap = el('div', 'rep-table-wrap' + (opts.avoid ? ' ' + opts.avoid : ''));
+        var t = el('table', 'rep-table');
+        t.appendChild(el('caption', null, b.caption));
+        var th = el('thead'), hr = el('tr');
+        b.head.forEach(function (x) { var c = el('th', null, x); c.scope = 'col'; hr.appendChild(c); });
+        th.appendChild(hr); t.appendChild(th);
+        var tb = el('tbody');
+        b.rows.forEach(function (r) {
+          var tr = el('tr');
+          r.forEach(function (x, i) { var c = el(i === 0 ? 'th' : 'td', null, x); if (i === 0) c.scope = 'row'; tr.appendChild(c); });
+          tb.appendChild(tr);
+        });
+        t.appendChild(tb); wrap.appendChild(t); node.appendChild(wrap);
+        if (b.note) node.appendChild(el('p', 'rep-note', b.note));
+        return;
+      }
+      if (b.type === 'summary') {
+        var box = el('div', 'rep-onepage' + (opts.avoid ? ' ' + opts.avoid : ''));
+        box.appendChild(el('h3', 'rep-h3', '한 페이지 요약'));
+        var dl = el('dl', 'rep-dl');
+        [['나의 사주 한줄', b.definition], ['올해 키워드', b.keywords.join(' ')], ['베스트 달', b.best], ['주의 달', b.caution]].forEach(function (x) {
+          dl.appendChild(el('dt', null, x[0])); dl.appendChild(el('dd', null, x[1]));
+        });
+        box.appendChild(dl);
+        box.appendChild(el('h4', 'rep-h4', '올해 행동 전략'));
+        var ol = el('ol', 'rep-actions');
+        b.actions.forEach(function (x) { ol.appendChild(el('li', null, x)); });
+        box.appendChild(ol);
+        box.appendChild(el('p', 'rep-disclaimer', b.disclaimer));
+        node.appendChild(box);
+        return;
+      }
+      var item = el('div', (b.type === 'card' ? 'rep-card' : 'rep-text') + (opts.avoid ? ' ' + opts.avoid : ''));
+      if (b.title) item.appendChild(el('h3', 'rep-h3', b.title));
+      var p = el('p', 'rep-body');
+      item.appendChild(p);
+      body(p, b, b.sentences.join('\n'));
+      if (b.type === 'card') {
+        var q = el('blockquote', 'rep-sum');
+        [['한줄 요약', b.summary], ['키워드', b.keywords.join(' ')], ['행동 포인트', b.action]].forEach(function (x) {
+          var line = el('p');
+          line.appendChild(el('strong', null, x[0] + ': '));
+          line.appendChild(doc.createTextNode(x[1]));
+          q.appendChild(line);
+        });
+        item.appendChild(q);
+      }
+      node.appendChild(item);
+    });
+    return node;
+  }
+
   /* ---------- PDF 전용 DOM (라이트 테마 고정, 너비 794px = A4 96dpi) ---------- */
   function buildPdfNode(doc, m) {
     function el(tag, cls, text) {
@@ -110,12 +182,24 @@
       parent.appendChild(d);
     }
 
-    /* 풀이 */
-    var s1 = section('풀이', true);
-    m.interp.forEach(function (l) { item(s1, l.title ? [el('strong', null, l.title)] : null, l.text, l.detail, '', l.source); });
+    /* 풀이: 11차 보고서가 있으면 지침 9개 섹션 순서(8번은 고른 운세)로 싣는다 */
+    function pdfBody(parent, b, fallback) {
+      var a = (m.answers && m.answers[b.readingId]) || null;
+      if (a && a.source) parent.parentNode.insertBefore(el('p', 'pdf-reading-source', a.source), parent);
+      parent.textContent = a && a.text ? a.text : fallback;
+      if (a && a.text) parent.classList.add('reading-copy');
+    }
+    function reportSec(sec) {
+      root.appendChild(reportSectionNode(doc, sec, pdfBody, { cls: 'pdf-section pdf-break', hCls: 'pdf-h2', avoid: 'pdf-avoid', idPrefix: 'pdf-rep-' }));
+    }
+    if (m.report) m.report.filter(function (sec) { return sec.no < 8; }).forEach(reportSec);
+    else {
+      var s1 = section('풀이', true);
+      m.interp.forEach(function (l) { item(s1, l.title ? [el('strong', null, l.title)] : null, l.text, l.detail, '', l.source); });
+    }
 
     if (m.extra && m.extra.length) {
-      var sx = section('더 보고 싶은 운세', true);
+      var sx = section(m.report ? '8. 특정 질문 답변(고른 운세)' : '더 보고 싶은 운세', true);
       m.extra.forEach(function (reading) {
         sx.appendChild(el('h3', 'pdf-ai-h', reading.title));
         reading.groups.forEach(function (group, i) {
@@ -139,6 +223,10 @@
       });
     }
 
+    if (m.report) {
+      m.report.filter(function (sec) { return sec.no >= 8; }).forEach(reportSec);
+      return root;
+    }
     /* 대운 */
     var s2 = section('10년마다 바뀌는 흐름 (대운)', true);
     s2.appendChild(el('p', 'pdf-meta', m.daewoon.meta));
@@ -167,5 +255,5 @@
     return root;
   }
 
-  App.exporter = Object.freeze({ pdfFileName: pdfFileName, cleanName: cleanName, titleFor: titleFor, MAX_NAME: MAX_NAME, summaryText: summaryText, buildPdfNode: buildPdfNode, MAX_SUMMARY: MAX_SUMMARY });
+  App.exporter = Object.freeze({ pdfFileName: pdfFileName, cleanName: cleanName, titleFor: titleFor, MAX_NAME: MAX_NAME, summaryText: summaryText, buildPdfNode: buildPdfNode, MAX_SUMMARY: MAX_SUMMARY, reportSectionNode: reportSectionNode });
 })(globalThis);

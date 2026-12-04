@@ -4,7 +4,7 @@
   var App = root.SajuApp;
   var doc = root.document;
   if (!App || !doc) return;
-  var D = App.data, S = App.saju, I = App.interpret, E = App.exporter, AI = App.ai;
+  var D = App.data, S = App.saju, I = App.interpret, E = App.exporter, AI = App.ai, RP = App.report;
   var $ = function (id) { return doc.getElementById(id); };
 
   var cal = null, calError = null;
@@ -17,7 +17,7 @@
   var state = { instantChoice: null, result: null, candidateIndex: 0, fortuneYear: null, fortuneTab: 0, name: '' };
   var partner = { instantChoice: null, result: null, candidateIndex: 0, name: '' };   // name: 화면·PDF 표시용(AI로 보내지 않음)
   var extra = { topics: [], readings: [], partner: null };
-  var interpretation = [], fortunes = [], reading, readingNodes = new WeakMap();
+  var interpretation = [], fortunes = [], report = null, reportError = null, reading, readingNodes = new WeakMap();
   var PARTNER = 'partner-';
   var PILLAR_KEYS = ['year', 'month', 'day', 'hour'];
   var PILLAR_NAMES = { year: '연주', month: '월주', day: '일주', hour: '시주' };
@@ -203,7 +203,8 @@
     var c = collect('', S.normalizeSettings({
       ziMode: radioValue('ziMode'),
       longitudeCorrection: $('lon-correction').checked,
-      equationOfTime: $('eot').checked
+      equationOfTime: $('eot').checked,
+      kstStandard: $('kst-standard').checked
     }), state.instantChoice);
     var fy = optNum('fortune-year');
     if (fy === null) fy = new Date().getFullYear();
@@ -313,6 +314,13 @@
       return line;
     });
     fortunes = fortuneYears().map(function (year) { return S.getFortune(cand.chart, year, res.place.zone, cal); });
+    report = null; reportError = null;
+    if (fortunes[0] && fortunes[0].ok) {
+      try { report = RP.buildReport(res, cand, fortunes[0].value, clockFor(res)); } catch (e) {
+        reportError = 'BUILD';
+        if (typeof console !== 'undefined') console.error('보고서 생성 실패', e);
+      }
+    } else reportError = (fortunes[0] && fortunes[0].code) || 'FORTUNE';
     renderName();
     renderChart(cand);
     $('chart-title').textContent = (cand.chart.hour ? '나의 여덟 글자' : '나의 여섯 글자');
@@ -321,9 +329,38 @@
     renderDaewoon(res, cand);
     renderInterpretation();
     renderFortune();
+    renderReport();
     renderDetails(res, cand);
     renderExtra(res, cand);
     syncReadingMode();
+  }
+
+  /* 절입 등 표시 시계: 한국 출생을 UTC+9로 환산했으면 UTC+9, 아니면 출생지 법정시 */
+  function clockFor(res) {
+    var std = res.place.zone === D.KR_ZONE && res.settings.kstStandard && !res.settings.longitudeCorrection;
+    return function (ms) { return cal.fieldsOf(ms + (std ? 32400 : cal.offsetAt(ms, res.place.zone)) * 1000); };
+  }
+
+  /* 11차 지침 보고서: 1~7번은 고른 운세(8번) 앞, 9번은 그 뒤 */
+  function renderReport() {
+    var main = $('report-main'), end = $('report-end');
+    main.textContent = ''; end.textContent = '';
+    // 보고서가 없으면 PDF와 같은 기본 풀이 카드를 보여 준다
+    $('interp-card').hidden = !!report;
+    if (!report) {
+      if (!reportError) return;
+      var box = el('section', 'card report-error');
+      box.appendChild(el('h2', 'card-title', '풀이 보고서'));
+      box.appendChild(el('p', 'hint', reportError === 'OUT_OF_RANGE' ? '고른 해가 계산 범위(1900~2049년) 밖이에요. 다른 해를 골라 주세요.'
+        : reportError === 'BUILD' ? '보고서를 만드는 중 문제가 생겼어요. 아래 기본 풀이를 보여 드려요.'
+        : '이 해의 운세를 계산하지 못했어요(' + reportError + '). 아래 기본 풀이를 보여 드려요.'));
+      main.appendChild(box);
+      return;
+    }
+    function body(p, b, text) { appendReading(p, b.readingId, text); }
+    report.sections.forEach(function (sec) {
+      (sec.no < 8 ? main : end).appendChild(E.reportSectionNode(doc, sec, body, { cls: 'card' }));
+    });
   }
 
   /* 이름이 있으면 'OOO 님의 사주' 제목을 보여 준다(textContent로만 넣음). */
@@ -723,6 +760,8 @@
       fortunes: fortunePages,
       extra: extras,
       extraNote: I.EXTRA_NOTE,
+      report: report ? report.sections : null,
+      answers: report ? RP.readingBlocks(report).reduce(function (o, x) { o[x.block.readingId] = readingAnswer(x.block.readingId); return o; }, {}) : null,
       readingStatus: isReadingAi() ? AI.readingCountText(readingIds(), reading.state) : '',
       ai: isReadingAi() ? null : aiShareBlocks(),
       aiTitle: isReadingAi() ? '' : aiShareTitle(),
@@ -804,6 +843,7 @@
   function modalButtons() { return Array.prototype.slice.call($('share-modal').querySelectorAll('button')); }
   function openShare() {
     if (reading.state.busy) return;
+    if ($('result').classList.contains('is-stale')) { $('stale-note').hidden = false; return; }
     shareOpener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : $('share-btn');
     var m = $('share-modal');
     m.hidden = false;
@@ -1132,14 +1172,9 @@
   };
   function isReadingAi() { return $('reading-ai').checked; }
 
+  var requestedIds = [];
   function readingIds() {
-    var ids = interpretation.map(function (line) { return line.readingId; }).filter(Boolean);
-    fortunes.forEach(function (entry) {
-      if (!entry.ok) return;
-      var f = entry.value;
-      ids.push('year-' + f.year);
-      f.months.forEach(function (m, i) { ids.push(AI.monthReadingId(f.year, i)); });
-    });
+    var ids = report ? RP.readingBlocks(report).map(function (x) { return x.block.readingId; }) : [];
     extra.readings.forEach(function (item) { if (item.readingId) ids.push(item.readingId); });
     return ids;
   }
@@ -1166,7 +1201,7 @@
 
   function updateReadingNode(body) {
     var item = readingNodes.get(body), answer = readingAnswer(body.dataset.readingId);
-    var pending = isReadingAi() && reading.state.busy && !answer.text;
+    var pending = isReadingAi() && reading.state.busy && !answer.text && requestedIds.indexOf(body.dataset.readingId) >= 0;
     var text = pending ? '풀이를 쓰고 있어요' : answer.text || item.text;
     if (body.textContent !== text) body.textContent = text;
     body.classList.toggle('reading-pending', pending);
@@ -1218,9 +1253,12 @@
       return;
     }
     var data = aiInput(res, res.candidates[state.candidateIndex]);
+    data.report = report;
     data.extra.topics = extra.readings.filter(function (item) { return item.readingId; })
       .map(function (item) { return item.readingId.slice(6); });
     var ids = readingIds();
+    requestedIds = ids;
+    if (!ids.length) { reading.reset(); return; }
     reading.start({ provider: provider, key: key, model: model, ids: ids, messages: AI.buildReadingMessages(data, ids) });
   }
 

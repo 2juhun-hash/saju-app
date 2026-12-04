@@ -140,13 +140,17 @@
     var items = [];
     for (var k = 1; k <= 10; k++) {
       var p = pillar(month.cycleIndex + s * k);
+      var sa = age === null ? null : age + 10 * (k - 1);
       items.push({
         k: k, pillar: p,
-        startAge: age === null ? null : age + 10 * (k - 1),
-        endAge: age === null ? null : age + 10 * (k - 1) + 9
+        startAge: sa, endAge: sa === null ? null : sa + 9,
+        // 한국식 나이 = 전환 연도 − 출생 연도 + 1 = 만 나이 + 1
+        startKoreanAge: sa === null ? null : sa + 1, endKoreanAge: sa === null ? null : sa + 10
       });
     }
     return {
+      roundingRule: '3일=1년, 남은 하루는 버리고 이틀은 1년으로 올림',
+      exactDays: target ? Math.abs(target.utcMs - u) / DAY : null,
       forward: forward, direction: s, targetTerm: target,
       diffMs: target ? Math.abs(target.utcMs - u) : null, days: days, startAge: age, items: items
     };
@@ -170,14 +174,49 @@
     return null;
   }
 
+  /* 지침 기본값: 야자시(자정에 일주 변경), 경도 보정 끔, 한국 출생은 UTC+9 환산 */
   function normalizeSettings(s) {
     s = s || {};
-    var lon = s.longitudeCorrection !== false;
+    var lon = s.longitudeCorrection === true;
     return {
-      ziMode: s.ziMode === 'sameDay' ? 'sameDay' : 'nextDay',
+      ziMode: s.ziMode === 'nextDay' ? 'nextDay' : 'sameDay',
       longitudeCorrection: lon,
-      equationOfTime: lon && !!s.equationOfTime
+      equationOfTime: lon && !!s.equationOfTime,
+      kstStandard: s.kstStandard !== false
     };
+  }
+
+  /* 시진 경계(홀수 정시) ±30분이면 경계 반대편 시주를 대안으로 낸다 */
+  var HALF_HOUR = 1800000;
+  function getHourBoundary(applied, ziMode) {
+    var w = applied.wallMs, H = 3600000;
+    var near = (2 * Math.round((w / H - 1) / 2) + 1) * H; // 가장 가까운 홀수 정시
+    var delta = w - near;
+    if (Math.abs(delta) > HALF_HOUR) return null;
+    var other = delta >= 0 ? near - 1 : near;
+    var cal = App.calendar;
+    var alt = getDayHour(cal.fieldsOf(other), ziMode);
+    return { deltaMs: delta, boundaryClock: cal.fieldsOf(near), alternate: { day: alt.day, hour: alt.hour, pillarDate: alt.pillarDate } };
+  }
+
+  /* 절입 ±24시간 이내 출생: 직전·직후 연월주와 채택 쪽 */
+  function getTermComparisons(u, terms) {
+    return terms.filter(function (t) { return Math.abs(u - t.utcMs) <= DAY; }).map(function (t) {
+      var before = getYearMonth(t.utcMs - 1, terms), after = getYearMonth(t.utcMs, terms);
+      return {
+        term: t, deltaMs: u - t.utcMs,
+        before: { year: before.year, month: before.month }, after: { year: after.year, month: after.month },
+        adopted: u >= t.utcMs ? 'after' : 'before'
+      };
+    });
+  }
+
+  /* 일주 독립 검산: 2000-01-01 = 戊午(54) 기준 날짜 차이 */
+  function verifyDayPillar(date, day) {
+    var diff = Math.round((Date.UTC(date.year, date.month - 1, date.day) - Date.UTC(2000, 0, 1)) / DAY);
+    if (date.year < 100) { var t = new Date(0); t.setUTCFullYear(date.year, date.month - 1, date.day); diff = Math.round((t.getTime() - Date.UTC(2000, 0, 1)) / DAY); }
+    var idx = mod(54 + diff, 60);
+    return { ok: idx === day.cycleIndex, cycleIndex: idx };
   }
 
   function buildCandidate(chart, sex, u, terms) {
@@ -186,6 +225,8 @@
     var daewoon = getDaewoon(chart.year, chart.month, sex, u, terms);
     return { chart: chart, elements: elements, relations: relations, daewoon: daewoon };
   }
+
+  function monthTermOf(terms, u) { return getYearMonth(u, terms).term.utcMs; }
 
   /* ---------- 계산 흐름 ---------- */
   function calculateBirth(input, settingsIn, cal) {
@@ -238,6 +279,9 @@
       cand.applied = applied;
       cand.pillarDate = dh.pillarDate;
       cand.yearMonthBasis = { lichun: ym.lichun, term: ym.term, nextTerm: ym.nextTerm };
+      cand.hourBoundary = getHourBoundary(applied, settings.ziMode);
+      cand.termComparisons = getTermComparisons(u, terms);
+      cand.verification = verifyDayPillar(dh.pillarDate, dh.day);
       cand.ambiguousCandidates = cands.length > 1 ? cands : null;
       base.kind = 'timed';
       base.candidates = [cand];
@@ -296,6 +340,8 @@
       var chart = { year: pc.year, month: pc.month, day: pc.day, hour: null };
       var cand = buildCandidate(chart, input.sex, null, pc.terms);
       cand.key = key; cand.ranges = [range]; cand.instantMs = null; cand.applied = null; cand.pillarDate = pc.pillarDate;
+      cand.monthTermMs = monthTermOf(pc.terms, pc.startMs); cand.hourBoundary = null; cand.termComparisons = [];
+      cand.verification = verifyDayPillar(pc.pillarDate, pc.day);
       groups.push(cand);
     });
     base.kind = 'untimed';
@@ -402,11 +448,16 @@
       var terms = cal.getJieBoundaries(year).slice(1).concat(cal.getJieBoundaries(year + 1)[0]);
       var out = fortuneOfPillar(chart, elements, yp);
       out.year = year;
+      out.startMs = terms[0].utcMs;
+      out.endMs = cal.getJieBoundaries(year + 1)[1].utcMs;
       out.months = terms.map(function (t, m) {
         var f = fortuneOfPillar(chart, elements, monthPillar(yp.stemIndex, m));
         var d = cal.fieldsOf(t.utcMs + cal.offsetAt(t.utcMs, zone) * 1000);
+        var nx = m < 11 ? terms[m + 1] : cal.getJieBoundaries(year + 1)[1];
+        var dn = cal.fieldsOf(nx.utcMs + cal.offsetAt(nx.utcMs, zone) * 1000);
         f.index = m;
         f.term = { nameKo: t.nameKo, hanja: t.hanja, utcMs: t.utcMs, month: d.month, day: d.day, year: d.year };
+        f.endTerm = { nameKo: nx.nameKo, utcMs: nx.utcMs, month: dn.month, day: dn.day, year: dn.year };
         return f;
       });
       return ok(out);
@@ -423,6 +474,8 @@
     startAgeFromDays: startAgeFromDays, getDaewoon: getDaewoon,
     normalizeSettings: normalizeSettings, calculateBirth: calculateBirth,
     monthPillar: monthPillar, relationOf: relationOf, getFortune: getFortune,
-    compareCompatibility: compareCompatibility, analyzeExtraFortune: analyzeExtraFortune
+    compareCompatibility: compareCompatibility, analyzeExtraFortune: analyzeExtraFortune,
+    getHourBoundary: getHourBoundary, getTermComparisons: getTermComparisons, verifyDayPillar: verifyDayPillar,
+    pillarsOf: pillarsOf, elementRelation: elementRelation
   });
 })(globalThis);

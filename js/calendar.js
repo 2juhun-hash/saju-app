@@ -4,7 +4,7 @@
   var App = root.SajuApp || (root.SajuApp = {});
   var D = App.data;
 
-  var MIN = 60000, HOUR = 3600000, DAY = 86400000;
+  var MIN = 60000, HOUR = 3600000, DAY = 86400000, KST_SEC = 32400;
 
   function ok(value) { return { ok: true, value: value }; }
   function err(code, field, details) {
@@ -217,11 +217,16 @@
         while (lonMin >= 720) lonMin -= 1440;
         if (settings.equationOfTime) eotMin = equationOfTimeMinutes(u);
       }
-      var totalMs = Math.round((lonMin + eotMin) * MIN);
+      /* 지침: 경도 보정을 쓰지 않으면 한국 출생은 그 순간을 현행 표준시(UTC+9)로 환산한다
+         (1954~61년 UTC+8:30, 서머타임 기간 자동 반영). 해외는 당시 현지 법정시 그대로. */
+      var stdMin = 0;
+      if (!useLon && settings.kstStandard !== false && place.zone === D.KR_ZONE) stdMin = (KST_SEC - O) / 60;
+      var totalMs = Math.round((lonMin + eotMin + stdMin) * MIN);
       var wallMs = u + O * 1000 + totalMs;
       return {
         utcMs: u, offsetSec: O, dst: dstInfo(place.zone, O),
         localClock: fieldsOf(u + O * 1000),
+        baseOffsetSec: stdMin ? KST_SEC : O, standardShiftMin: stdMin,
         longitudeCorrectionMin: lonMin, equationOfTimeMin: eotMin, totalCorrectionMin: totalMs / MIN,
         wallMs: wallMs, clock: fieldsOf(wallMs)
       };

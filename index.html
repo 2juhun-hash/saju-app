@@ -10,16 +10,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Serif+KR:wght@400;600;700;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11c">
   <script defer src="vendor/korean-lunar-calendar-0.4.0.min.js"></script>
   <script defer src="vendor/lunar-javascript-1.7.8.js"></script>
-  <script defer src="js/data.js?v=10"></script>
-  <script defer src="js/calendar.js?v=10"></script>
-  <script defer src="js/saju.js?v=10"></script>
-  <script defer src="js/interpret.js?v=10"></script>
-  <script defer src="js/ai.js?v=10"></script>
-  <script defer src="js/export.js?v=10"></script>
-  <script defer src="js/app.js?v=10"></script>
+  <script defer src="js/data.js?v=11c"></script>
+  <script defer src="js/calendar.js?v=11c"></script>
+  <script defer src="js/saju.js?v=11c"></script>
+  <script defer src="js/analysis.js?v=11c"></script>
+  <script defer src="js/interpret.js?v=11c"></script>
+  <script defer src="js/report.js?v=11c"></script>
+  <script defer src="js/ai.js?v=11c"></script>
+  <script defer src="js/export.js?v=11c"></script>
+  <script defer src="js/app.js?v=11c"></script>
 </head>
 <body>
   <header class="site-header">
@@ -121,10 +123,11 @@
           <summary class="field-label">계산 방법 바꾸기</summary>
           <fieldset class="sub-field">
             <legend>자시 처리</legend>
-            <label class="choice"><input type="radio" name="ziMode" value="nextDay" checked> 정자시 (23시부터 다음 날 일주)</label>
-            <label class="choice"><input type="radio" name="ziMode" value="sameDay"> 야자시 (자정에 일주 변경)</label>
+            <label class="choice"><input type="radio" name="ziMode" value="sameDay" checked> 야자시 (자정에 일주 변경, 기본)</label>
+            <label class="choice"><input type="radio" name="ziMode" value="nextDay"> 정자시 (23시부터 다음 날 일주)</label>
           </fieldset>
-          <label class="choice"><input type="checkbox" id="lon-correction" checked> 출생지 경도 보정 (지방평균태양시)</label>
+          <label class="choice"><input type="checkbox" id="kst-standard" checked> 한국 출생은 표준시(UTC+9)로 환산 (1954~61년·서머타임 반영)</label>
+          <label class="choice"><input type="checkbox" id="lon-correction"> 출생지 경도 보정 (지방평균태양시, 학파에 따라 씀)</label>
           <label class="choice"><input type="checkbox" id="eot"> 균시차 적용 (지방진태양시)</label>
         </details>
 
@@ -149,7 +152,7 @@
 
       <details class="field settings ai-settings" id="ai-settings">
         <summary class="field-label">AI 풀이 설정</summary>
-        <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요. 키는 이 브라우저에만 두고, 버튼을 누를 때만 그 AI 회사로 보내요.</p>
+        <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요. 다만 사주 글자만으로도 생일을 짐작할 수는 있어요. 키는 이 브라우저에만 두고, 버튼을 누를 때만 그 AI 회사로 보내요.</p>
         <p class="hint ai-warn"><strong>주의:</strong> 저장한 키는 이 브라우저에 그대로 남아요. 여럿이 쓰는 기기에서는 아래 '이번 탭에서만 쓰기'를 켜세요. 키에는 쓸 수 있는 돈의 한도를 정해 두고, 이상하면 그 AI 회사 사이트에서 바로 없애세요.</p>
         <fieldset class="field" id="ai-settings-provider">
           <legend class="field-label">어느 AI의 키를 넣을까요?</legend>
@@ -191,26 +194,28 @@
         <div class="table-scroll"><table class="chart-table" id="chart-table"></table></div>
       </div>
 
-      <div class="card">
+      <div class="card" hidden>
         <h2 class="card-title">다섯 기운<span class="title-sub">오행 분포</span></h2>
         <div id="elements" class="elements"></div>
       </div>
 
-      <div class="card">
+      <div class="card" hidden>
         <details>
           <summary class="card-title"><span>땅속에 숨은 글자<span class="title-sub">지장간</span></span></summary>
           <div class="table-scroll"><table class="hidden-table" id="hidden-table"></table></div>
         </details>
       </div>
 
-      <div class="card">
+      <div class="card" hidden>
         <h2 class="card-title">10년마다 바뀌는 흐름<span class="title-sub">대운</span></h2>
         <p id="daewoon-meta" class="meta"></p>
         <div class="table-scroll"><table class="daewoon-table" id="daewoon-table"></table></div>
       </div>
 
+      <div id="report-main" class="report"></div>
+
       <section class="card" id="extra" aria-labelledby="extra-title">
-        <h2 class="card-title" id="extra-title">더 보고 싶은 운세</h2>
+        <h2 class="card-title" id="extra-title"><span class="rep-no">8.</span> 특정 질문 답변 · 더 보고 싶은 운세</h2>
         <p class="hint">궁금한 이야기를 골라 보세요. 재미로 읽는 이야기예요.</p>
         <div id="extra-options" class="choice-row" role="group" aria-labelledby="extra-title">
           <label class="choice"><input type="checkbox" name="extra-topic" value="compatibility" aria-controls="partner-form"> 나와 잘 맞는 사이(궁합)</label>
@@ -233,7 +238,7 @@
 
       <div class="card ai-card" id="ai-card">
         <h2 class="card-title">AI 풀이</h2>
-        <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요.</p>
+        <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요. 다만 사주 글자만으로도 생일을 짐작할 수는 있어요.</p>
         <label class="check-row"><input type="checkbox" id="ai-compare"> 두 AI 답을 같이 보기</label>
         <div class="choice-row">
           <button type="button" class="btn-primary" id="ai-btn">✨ 풀이 받기</button>
@@ -274,12 +279,14 @@
         </div>
       </div>
 
-      <div class="card">
+      <div id="report-end" class="report"></div>
+
+      <div class="card" id="interp-card" hidden>
         <h2 class="card-title">풀이</h2>
         <ul id="interpretation" class="interpretation"></ul>
       </div>
 
-      <div class="card" id="fortune">
+      <div class="card" id="fortune" hidden>
         <h2 class="card-title">올해와 내년 운세</h2>
         <div id="fortune-tabs" class="choice-row"></div>
         <ul id="fortune-body" class="interpretation"></ul>
@@ -293,7 +300,7 @@
       </div>
       <div class="card share-card">
         <button type="button" class="btn-primary" id="share-btn" aria-haspopup="dialog">결과 PDF로 받기·보내기</button>
-        <p class="hint">사주·풀이·대운·올해와 내년·12달 운세와 고른 운세를 PDF에 모아 줘요.</p>
+        <p class="hint">사주 보고서(원국·오행·강약·용신·올해·12달·조언)와 고른 운세를 PDF에 모아 줘요.</p>
       </div>
     </section>
   </main>

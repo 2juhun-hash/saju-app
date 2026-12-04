@@ -107,6 +107,8 @@
         payload.extra = { topics: topics, readings: readings };
       }
     }
+    // 대운 나이·시작 나이를 포함해 출생 연도를 좁힐 값은 모든 경로에서 지운다(순서는 배열 순서로 남음)
+    stripBirthHints(payload);
     return payload;
   }
 
@@ -160,7 +162,99 @@
     return 'month-' + year + '-' + String(index + 1).padStart(2, '0');
   }
 
+  /* ---------- 11차: 지침 보고서 칸 ---------- */
+  var REPORT_TOPICS = {
+    chart: '사주 원국과 계산 근거(채택한 기준 포함)', elements: '오행 분포와 많고 적은 기운',
+    strength: '득령·득지·득세로 본 일간 강약', relations: '신살과 합충형파해',
+    pattern: '격국(사주의 뼈대)과 성패', useful: '용신·희신·기신·구신과 조후',
+    character: '성격·기질', work: '공부·일·적성', money: '재물운(돈 관리 습관)', relationship: '애정·대인관계',
+    routine: '생활 리듬으로 본 건강 경향(진단 금지)', decades: '지금 대운과 다음 대운',
+    'year-areas': '올해 영역별(공부·일, 돈, 사람, 생활) 흐름',
+    'half-first': '상반기(인월~미월) 흐름', 'half-second': '하반기(신월~축월) 흐름', advice: '종합 조언과 행동 전략'
+  };
+  var SLOT_KO = { year: '연주', month: '월주', day: '일주', hour: '시주', decade: '대운', 'year-luck': '세운', 'month-luck': '월운' };
+  /* 보고서에서 AI에 보낼 판정값만 고른다(날짜·시각·나이로 출생을 되살릴 값 없음) */
+  function reportFacts(rep) {
+    var n = rep.natal, f = rep.flow, AN = App.analysis;
+    function el(i) { return i === null || i === undefined ? null : D.ELEMENTS[i]; }
+    function slots(r) { return r.members.map(function (m) { return m.scope === 'natal' ? SLOT_KO[m.slot] : SLOT_KO[m.scope === 'year' ? 'year-luck' : m.scope === 'month' ? 'month-luck' : 'decade']; }); }
+    function rel(r) { return { kind: r.name, between: slots(r), result: el(r.element), state: r.state || null }; }
+    var u = n.useful, st = n.strength;
+    return {
+      standards: Object.assign({}, AN.STANDARDS, { time: undefined, zi: undefined }),
+      basis: rep.basis,
+      elements: n.elements.rows.map(function (r) { return { element: el(r.element), surface: r.count, hidden: r.hidden, status: r.status }; }),
+      elementBasis: '천간+지지 본기 ' + n.elements.total + '자',
+      strength: { monthPower: st.parts.ryeong, monthState: st.parts.ryeongState, roots: st.parts.ji, support: st.parts.se,
+        total: st.score === null ? [st.scoreMin, st.scoreMax] : st.score, level: AN.STANDARDS && { strong: '신강', weak: '신약', balanced: '중화' }[st.level],
+        uncertain: st.uncertain, saryeong: D.STEMS[st.saryeong.stemIndex] },
+      stars: n.stars.map(function (x) { return { name: x.name, at: SLOT_KO[x.slot], basis: x.bases.map(function (b) { return b === 'dayStem' ? '일간' : SLOT_KO[b]; }) }; }),
+      relations: n.relations.map(rel),
+      pattern: { name: n.pattern.name, keyStem: D.STEMS[n.pattern.stemIndex], shown: n.pattern.transparent, broken: n.pattern.broken,
+        special: n.pattern.special ? n.pattern.special.name : null, specialNote: n.pattern.specialNote },
+      useful: { yongsin: el(u.primary), alternate: el(u.alternate), huisin: el(u.joy), gisin: el(u.avoid), gusin: el(u.assistAvoid),
+        climate: u.climate ? { element: el(u.climate.element), season: u.climate.season, applied: u.climate.applied } : null, reasons: u.reasons },
+      decade: f.decade ? { ganji: S.pillarText(f.decade.item.pillar), trend: f.decade.symbol,
+        next: f.nextDecade ? { ganji: S.pillarText(f.nextDecade.item.pillar), trend: f.nextDecade.symbol } : null } : null,
+      year: { id: 'year-' + f.annual.year, ganji: S.pillarText(f.annual.pillar), stemGod: f.annual.stemGod.name, branchGod: f.annual.branchGod.name,
+        stemFit: f.annual.stemFit, branchFit: f.annual.branchFit, trend: f.annual.symbol,
+        byPillar: f.annual.perPillar.map(function (p) { return { pillar: SLOT_KO[p.slot], relations: p.relations.map(function (r) { return r.name; }) }; }),
+        withDecade: f.annual.decadeRelations.map(rel) },
+      months: f.months.map(function (m, i) {
+        return { id: monthReadingId(f.annual.year, i), term: m.term.nameKo, ganji: S.pillarText(m.pillar), stemGod: m.stemGod.name, branchGod: m.branchGod.name,
+          area: m.area, stemFit: m.stemFit, branchFit: m.branchFit, trend: m.symbol,
+          weakened: m.weakened.map(function (w) { return SLOT_KO[w.slot] + ' ' + w.god.name; }), relations: m.relations.slice(0, 4).map(rel) };
+      }),
+      halves: f.halves.map(function (h) { return h.counts; }),
+      bestMonth: f.best ? monthReadingId(f.annual.year, f.best.index) : null,
+      cautionMonth: f.caution ? monthReadingId(f.annual.year, f.caution.index) : null
+    };
+  }
+  var REPORT_RULES = [
+    '너는 정통 명리 상담가예요. 앱이 검증한 계산값과 판정만 근거로 풀이해요.',
+    '초등학생도 알아듣는 쉬운 해요체로 써요. 한 문장은 40자 안으로 짧게 써요.',
+    '문장마다 줄을 바꿔요. 전문 용어는 쉬운 말 뒤 괄호에 써요. 예: 나를 다잡는 기운(관성)',
+    '한자는 용어가 처음 나올 때 한글 바로 뒤 괄호 안에만 써요.',
+    '칸마다 첫 문장은 요약이고, 어떤 글자·십신·오행 관계를 보고 그렇게 봤는지 꼭 밝혀요.',
+    '확실하지 않으면 "확실하지 않아요", 짐작이면 "짐작이에요"라고 먼저 말해요.',
+    '미래나 성격을 단정하거나 겁주지 마요. 건강, 돈, 결혼, 이별, 사고, 승진을 예언하지 마요.',
+    '건강은 생활 리듬만 말하고 진단·치료는 말하지 마요. 돈은 습관만 말하고 투자 판단은 하지 마요.',
+    '받은 값을 바꾸거나 새로 계산하지 마요. 표·날짜·숫자는 앱이 보여 주니 다시 쓰지 마요.',
+    '제목은 요청 순서대로 한 번씩 ## <ID> 형식으로 써요.',
+    '달 칸은 3~4문장, 다른 칸은 4~8문장으로 써요. 칸마다 해 볼 만한 행동을 하나 담아요.',
+    '풀이 전체에서 같은 문장을 반복하지 마요.',
+    '제목과 문장만 써요. 마지막 줄은 ## END로 끝내요.'
+  ];
+  /* 출생 연도·나이를 되살릴 수 있는 값을 깊이 지운다 */
+  var BIRTH_HINT_KEYS = ['fromAge', 'toAge', 'startAge', 'endAge', 'startKoreanAge', 'endKoreanAge', 'startYear', 'endYear',
+    'firstYear', 'firstDecadeYear', 'changesThisYear', 'decadeChangesThisYear', 'firstDecadeStartsThisYear', 'firstDecadeAge', 'age', 'birthYear', 'solarDate', 'lunarDate'];
+  function stripBirthHints(o) {
+    if (Array.isArray(o)) o.forEach(stripBirthHints);
+    else if (o && typeof o === 'object') Object.keys(o).forEach(function (k) {
+      if (BIRTH_HINT_KEYS.indexOf(k) >= 0) delete o[k]; else stripBirthHints(o[k]);
+    });
+    return o;
+  }
+  function buildReportReadingMessages(input, ids) {
+    var payload = buildPayload(input);
+    delete payload.fortunes;
+    payload.daewoon.items = payload.daewoon.items.map(function (it) { return { ganji: it.ganji }; });
+    delete payload.daewoon.startAge;
+    payload.guideline = reportFacts(input.report);
+    stripBirthHints(payload);
+    var topics = ids.map(function (id) {
+      return id + ' ' + (REPORT_TOPICS[id] || I.EXTRA_TITLES[id.slice(6)] ||
+        (id.startsWith('month-') ? '그 달의 월운(원국·세운·대운과의 관계)' : id.startsWith('year-') ? '올해 세운: 원국 기둥별 작용과 영역별 풀이' : '해당 칸'));
+    });
+    return [
+      { role: 'system', content: REPORT_RULES.join('\n') },
+      { role: 'user', content: '아래 계산값을 보고 풀이를 써 주세요.\n받은 ID만 제목에 써 주세요.\n' +
+        '요청할 ID와 뜻\n' + topics.join('\n') + '\n앱이 계산한 값\n' + JSON.stringify(payload) }
+    ];
+  }
+
   function buildReadingMessages(input, ids) {
+    if (input.report) return buildReportReadingMessages(input, ids);
     // 기존 허용 필드만 골라 보내고, 연·월은 절입 날짜 대신 관계·오행 판정만 보낸다.
     var payload = buildPayload(input);
     var chart = input.chart, extremes = I.getElementExtremes(input.elements.counts);
@@ -893,7 +987,7 @@
     makeStore: makeStore, lastFour: lastFour, applyModelList: applyModelList,
     createSseParser: createSseParser, createSseEventParser: createSseEventParser,
     listModels: listModels, streamChat: streamChat, parseBlocks: parseBlocks,
-    readingId: readingId, monthReadingId: monthReadingId, buildReadingMessages: buildReadingMessages,
+    readingId: readingId, monthReadingId: monthReadingId, buildReadingMessages: buildReadingMessages, reportFacts: reportFacts, stripBirthHints: stripBirthHints, REPORT_RULES: REPORT_RULES,
     createReadingParser: createReadingParser, readingCountText: readingCountText, makeReading: makeReading,
     makePane: makePane, completedAnswers: completedAnswers
   });
