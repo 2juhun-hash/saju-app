@@ -769,18 +769,20 @@
       aiTitle: isReadingAi() ? '' : aiShareTitle(),
       disclaimer: I.DISCLAIMER
     };
-    var f0 = fortunePages[0], firstP = '', sample = '';
-    if (isReadingAi()) readingProviders().some(function (p) {
+    var f0 = fortunePages[0], sample = '', answered = [];
+    // 요약 한 줄은 먼저 답한 AI 글을 쓰고, 출처에는 답한 AI를 모두 적는다(PDF 본문과 같은 표기)
+    if (isReadingAi()) readingProviders().forEach(function (p) {
       var sec = reading.readers[p].state.sections, t = sec[f0 && f0.readingId] || Object.values(sec)[0];
-      if (t) { firstP = p; sample = t; }
-      return !!t;
+      if (!t) return;
+      answered.push(aiLabel(p));
+      if (!sample) sample = t;
     });
     var summary = E.summaryText({
       name: state.name, dateText: sd.year + '.' + pad(sd.month) + '.' + pad(sd.day), sexText: model.cover.sexText, placeText: res.place.label,
       chartText: keys.map(function (k) { return S.pillarText(cand.chart[k]); }).join(' '),
       elementsText: cand.elements.counts.map(function (c, i) { return D.ELEMENTS[i] + c; }).join(' '),
       year: f0 ? f0.year : null, yearKeyword: f0 ? f0.keyword : '', yearLine: f0 && !sample ? f0.sentences[0] : '',
-      readingSource: isReadingAi() ? (sample ? aiLabel(firstP) + ' 풀이' : '기본 풀이') : '',
+      readingSource: isReadingAi() ? (sample ? answered.join('·') + ' 풀이' : '기본 풀이') : '',
       readingLine: sample ? sample.split('\n')[0] : ''
     });
     return { model: model, summary: summary, fileName: E.pdfFileName(sd, state.name) };
