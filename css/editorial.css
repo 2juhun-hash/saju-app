@@ -1,0 +1,519 @@
+/* ==========================================================================
+   12차 편집 디자인 — "한지 위의 책 한 권"
+   style.css 위에 얹는 층. 기능·문구·구조는 그대로 두고 보이는 모습만 바꾼다.
+   원칙
+   1) 상자보다 여백과 가는 선(괘선)으로 나눈다. 그림자·그라데이션은 쓰지 않는다.
+   2) 글씨 위계: 제목은 명조(Noto Serif KR), 본문은 고딕(Noto Sans KR).
+   3) 색은 먹(글자)·쪽(주 색)·인주(포인트) 세 가지만. 오행 색은 사주 글자에만.
+   4) 휴대폰에서는 카드 테두리를 걷어 글이 넓게 흐르게 하고,
+      넓은 화면에서만 종이 한 장처럼 보이게 한다.
+   ========================================================================== */
+
+:root {
+  --font-body: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-serif: "Noto Serif KR", "Nanum Myeongjo", "Batang", serif;
+  --font-hanja: "Noto Serif KR", "Nanum Myeongjo", "Batang", serif;
+
+  --fs-card-title: 1.375rem;   /* 22px */
+  --fs-title: clamp(1.875rem, 1.4rem + 2vw, 2.625rem);
+
+  --color-bg: #f6f4ee;          /* 한지 */
+  --color-surface: #fffdf8;     /* 종이 */
+  --color-sunken: #efece4;
+  --color-sunken-hover: #e7e3d9;
+  --color-text: #1b1e24;        /* 먹 */
+  --color-muted: #5c606b;
+  --color-border: #ddd8cc;      /* 가는 괘선 */
+  --color-border-hover: #bdb7a8;
+  --color-rule: #1b1e24;        /* 굵은 괘선 */
+
+  --color-primary: #1f3a7a;     /* 쪽 */
+  --color-primary-hover: #172d60;
+  --color-primary-soft: #eef1f8;
+  --color-primary-border: #b9c4df;
+  --color-accent: #b3342a;      /* 인주 */
+  --color-accent-soft: #f8ecea;
+  --color-focus: #1f3a7a;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-lg: 0 10px 30px -12px rgba(27, 30, 36, 0.18);
+
+  --gutter: 20px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #111317;
+    --color-surface: #171a1f;
+    --color-sunken: #1d2026;
+    --color-sunken-hover: #24282f;
+    --color-text: #ece8df;
+    --color-muted: #a4a39c;
+    --color-border: #2f333b;
+    --color-border-hover: #4a4f59;
+    --color-rule: #ece8df;
+    --color-primary: #9db4ec;
+    --color-primary-hover: #b6c8f3;
+    --color-primary-text: #0f1422;
+    --color-primary-soft: #1c2335;
+    --color-primary-border: #3a4870;
+    --color-accent: #e98279;
+    --color-accent-soft: #2a1b1a;
+    --color-focus: #9db4ec;
+  }
+}
+
+/* ---------- 바탕 글씨 ---------- */
+body {
+  font-size: 1rem;
+  line-height: 1.75;
+  letter-spacing: -0.005em;
+  font-feature-settings: "palt" 0;
+  text-rendering: optimizeLegibility;
+}
+
+.site-header, .layout, .site-footer {
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+
+/* ---------- 머리 (표제) ---------- */
+.site-header {
+  padding-top: 40px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--color-rule);
+  margin-bottom: 8px;
+}
+
+.site-title {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.seal {
+  width: 1.2em;
+  height: 1.2em;
+  font-size: 0.72em;
+  border-radius: 4px;
+  background: var(--color-accent);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+  transform: rotate(-2deg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .seal {
+    background: var(--color-accent);
+    color: #1a0b0a;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25);
+  }
+}
+
+.site-sub {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  color: var(--color-text);
+  max-width: 30em;
+}
+
+.site-sub .sub-note, .sub-note {
+  margin-top: 10px;
+  color: var(--color-muted);
+}
+
+/* ---------- 카드 → 지면(紙面) ---------- */
+/* 휴대폰: 테두리 없는 지면. 위쪽 괘선으로만 나눈다. */
+.card {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 32px 0;
+  margin: 0;
+}
+
+.card:hover { border-color: var(--color-border); }
+
+.layout > .card:first-child,
+.input-panel > .card:first-child { border-top: 0; }
+
+.card-title,
+.rep-h2 {
+  font-family: var(--font-serif);
+  font-size: var(--fs-card-title);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.35;
+  margin: 0 0 18px;
+}
+
+.card-title .title-sub {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
+
+/* 보고서 번호: 인주색 작은 숫자 */
+.rep-no {
+  color: var(--color-accent);
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
+
+/* 넓은 화면: 종이 한 장 */
+@media (min-width: 720px) {
+  :root { --gutter: 32px; }
+
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    padding: 40px 36px;
+    margin-bottom: 20px;
+  }
+
+  .card:hover { border-color: var(--color-border); }
+  .layout > .card:first-child,
+  .input-panel > .card:first-child { border-top: 1px solid var(--color-border); }
+}
+
+/* ---------- 입력 양식 ---------- */
+.form > .card-title {
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 20px;
+}
+
+.form > fieldset.field {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 동그라미 번호·세로선 대신 제목 앞 인주색 두 자리 숫자 */
+.form > fieldset.field::before { display: none; }
+.form > fieldset.field::after { display: none; }
+
+.form > fieldset.field > legend::before {
+  content: counter(form-step, decimal-leading-zero);
+  display: inline-block;
+  min-width: 1.75em;
+  font-family: var(--font-serif);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.form > fieldset.field > legend { line-height: 1.5; margin-bottom: 14px; }
+
+.field-label, .sub-field legend {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+#field-name { padding-bottom: 8px; }
+
+/* 입력칸: 종이 위 흰 칸, 가는 테두리 */
+input[type="number"],
+input[type="text"],
+input[type="time"],
+input[type="password"],
+select {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--radius);
+  font-size: 1.0625rem;
+}
+
+input:hover, select:hover { border-color: var(--color-text); }
+
+input:focus, select:focus {
+  background-color: var(--color-surface);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+@media (prefers-color-scheme: dark) {
+  input[type="number"], input[type="text"], input[type="time"], input[type="password"], select {
+    border-color: var(--color-border-hover);
+  }
+}
+
+/* 선택 단추: 알약 대신 단정한 네모 칸 */
+.choice-row > .choice,
+.time-row > .choice,
+.choice-col > .choice {
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  padding: 8px 16px 8px 12px;
+}
+
+.choice-row > .choice:hover,
+.time-row > .choice:hover,
+.choice-col > .choice:hover {
+  border-color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.choice-row > .choice:has(input:checked),
+.time-row > .choice:has(input:checked),
+.choice-col > .choice:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+  font-weight: 700;
+}
+
+/* 계산 방법·AI 설정 접기 */
+.settings { border-top: 0; padding-top: 8px; }
+.settings > summary { font-weight: 500; }
+
+/* ---------- 단추 ---------- */
+.btn-primary {
+  min-height: 56px;
+  margin-top: 28px;
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  box-shadow: none;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.btn-primary:hover {
+  background: var(--color-primary-hover);
+  filter: none;
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .btn-primary { background: var(--color-primary); box-shadow: none; }
+  .btn-primary:hover { background: var(--color-primary-hover); }
+}
+
+.btn-secondary {
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.btn-secondary:hover {
+  border-color: var(--color-text);
+  background: transparent;
+}
+
+/* ---------- 결과 머리 ---------- */
+.result-name {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  padding: 36px 0 18px;
+  margin: 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.stale-note, .ambiguous {
+  border-radius: var(--radius);
+  border-left-width: 3px;
+}
+
+.result.is-stale .card { outline-offset: -2px; }
+@media (min-width: 720px) { .result.is-stale .card { outline-offset: 4px; } }
+
+/* ---------- 여덟 글자 ---------- */
+.chart-card { background: transparent; border-top: 1px solid var(--color-rule); }
+
+@media (min-width: 720px) {
+  .chart-card { background: var(--color-surface); border: 1px solid var(--color-border); }
+}
+
+.chart-table { border-spacing: 6px; }
+
+.chart-table thead th {
+  font-size: 0.9375rem;
+  letter-spacing: 0.08em;
+}
+
+.chart-table td:has(> .glyph) {
+  border-width: 1px;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+.chart-table td:has(> .glyph):hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.chart-table .glyph { font-weight: 700; }
+
+.chart-table .day-master {
+  border-color: var(--color-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--color-accent) !important;
+}
+
+.chart-table .day-master::after {
+  top: -9px;
+  right: -4px;
+  border-radius: 3px;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+/* ---------- 보고서 지면 ---------- */
+.report { gap: 0; }
+
+.rep-section { gap: 16px; }
+
+.rep-lead {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  color: var(--color-text);
+  margin-bottom: 4px;
+}
+
+.rep-h3 {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-top: 8px;
+}
+
+.rep-h4 { font-weight: 700; }
+
+.rep-body { line-height: 1.85; }
+
+/* 표: 위아래 굵은 괘선, 안쪽은 가는 괘선 (책 표 방식) */
+.rep-table,
+.daewoon-table,
+.hidden-table {
+  border-top: 1.5px solid var(--color-rule);
+  border-bottom: 1.5px solid var(--color-rule);
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-table caption {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-text);
+  padding-bottom: 8px;
+}
+
+.rep-table thead th,
+.daewoon-table thead th,
+.hidden-table thead th {
+  background: transparent;
+  border-bottom: 1px solid var(--color-rule);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding-top: 10px;
+  padding-bottom: 8px;
+}
+
+.rep-table th, .rep-table td {
+  padding: 9px 10px;
+  border-bottom-color: var(--color-border);
+}
+
+.rep-table tbody tr:last-child > * { border-bottom: 0; }
+
+.rep-table tbody th { font-weight: 500; color: var(--color-text); }
+
+.rep-note { line-height: 1.65; }
+
+/* 종합 해석 속 작은 카드 → 위 괘선만 있는 꼭지 */
+.rep-card {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  padding: 20px 0 4px;
+}
+
+.rep-card:first-of-type { border-top: 0; padding-top: 4px; }
+
+/* 한줄 요약: 회색 상자 대신 인주색 세로선 인용 */
+.rep-sum {
+  margin-top: 10px;
+  padding: 2px 0 2px 16px;
+  background: transparent;
+  border-left: 2px solid var(--color-accent);
+  border-radius: 0;
+}
+
+.rep-sum p { line-height: 1.7; }
+
+/* 한 장 요약: 위아래 겹줄 */
+.rep-onepage {
+  border: 0;
+  border-top: 3px double var(--color-rule);
+  border-bottom: 3px double var(--color-rule);
+  border-radius: 0;
+  padding: 20px 0;
+}
+
+.rep-dl dt { font-weight: 700; color: var(--color-text); }
+
+.rep-disclaimer { line-height: 1.65; }
+
+/* PDF: 종이에 맞게 라이트 고정 괘선 */
+.pdf-doc { --color-rule: #1d2330; --color-accent: #b3342a; --font-body: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; }
+.pdf-doc .rep-table thead th, .pdf-doc .rep-sum { background: transparent; }
+.pdf-doc .rep-card, .pdf-doc .rep-onepage { background: transparent; }
+
+/* ---------- 바닥글 ---------- */
+.site-footer {
+  border-top: 1px solid var(--color-rule);
+  text-align: left;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  margin-top: 24px;
+}
+
+/* ---------- 상태 표시 (덮어쓰기 순서 보장: 맨 뒤에 둔다) ---------- */
+input:focus, select:focus { border-color: var(--color-primary); }
+input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+input[type="radio"]:focus-visible,
+input[type="checkbox"]:focus-visible,
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--color-error); }
+
+@media (prefers-color-scheme: dark) {
+  .field-error::before { color: #1a0b0a; }
+  .chart-table .day-master::after { background: var(--color-accent); }
+}
+
+/* 움직임 줄이기 설정 존중 */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
+}
