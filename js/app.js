@@ -20,7 +20,7 @@
   var interpretation = [], fortunes = [], report = null, reportError = null, reading, readingNodes = new WeakMap();
   var PARTNER = 'partner-';
   var PILLAR_KEYS = ['year', 'month', 'day', 'hour'];
-  var PILLAR_NAMES = { year: '연주', month: '월주', day: '일주', hour: '시주' };
+  var PILLAR_NAMES = { year: '해 기둥', month: '달 기둥', day: '날 기둥', hour: '시 기둥' };
 
   var MESSAGES = {
     INVALID_DATE: '존재하지 않는 날짜입니다. 연·월·일을 확인하세요.',
@@ -97,7 +97,9 @@
 
   function onInputChanged(ev) {
     var t = ev && ev.target;
-    if (t && (t.name === 'reading-mode' || t.id === 'reading-provider')) {
+    if (t && (t.name === 'reading-mode' || t.name === 'reading-provider')) {
+      // AI는 하나 이상 골라야 한다(마지막 하나는 끌 수 없음)
+      if (t.name === 'reading-provider' && !readingProviders().length) { t.checked = true; return; }
       if (ev.type === 'change') syncReadingMode();
       return;
     }
@@ -105,7 +107,7 @@
     if (t && t.name === 'ambiguousChoice') return;
     if (t && t.id === 'name') {
       // 이름은 계산에 안 쓰므로 최신 결과면 제목만 바로 바꾼다. 결과가 낡았으면 다시 계산할 때 반영(PDF·공유도 계산 당시 이름).
-      if (reading && reading.state.busy) reading.reset();
+      if (reading && reading.busy()) reading.reset();
       if (state.result && !$('result').classList.contains('is-stale')) { state.name = E.cleanName(t.value); renderName(); shareSlot.invalidate(); }
       return;
     }
@@ -415,7 +417,7 @@
     var t = ev.target;
     if (t.name === PARTNER + 'ambiguousChoice' || t.name === PARTNER + 'candidate') return;
     if (t.id === PARTNER + 'name') {   // 상대 이름은 표시만 바꾼다(계산·AI와 무관)
-      if (reading && reading.state.busy) reading.reset();
+      if (reading && reading.busy()) reading.reset();
       partner.name = E.cleanName(t.value);
       if (state.result && partner.result) { renderExtra(state.result, state.result.candidates[state.candidateIndex]); shareSlot.invalidate(); }
       return;
@@ -424,7 +426,7 @@
     clearErrors(PARTNER);
     if (changesBirthInstant(t, PARTNER)) clearAmbiguous(PARTNER, partner);
     if (!partner.result) {
-      if (reading && reading.state.busy) reading.reset();
+      if (reading && reading.busy()) reading.reset();
       return;
     }
     partner.result = null;
@@ -509,10 +511,10 @@
     thead.appendChild(hr); t.appendChild(thead);
     var tb = el('tbody');
     var rows = [
-      ['천간 십신', function (k) { var g = cand.relations.pillars[k].stemGod; return el('td', 'ten-god', g ? g.name : '일간'); }],
-      ['천간', function (k) { return glyphCell(true, cand.chart[k].stemIndex, k === 'day' ? 'day-master' : ''); }],
-      ['지지', function (k) { return glyphCell(false, cand.chart[k].branchIndex); }],
-      ['지지 십신', function (k) { return el('td', 'ten-god', cand.relations.pillars[k].branchGod.name); }]
+      ['윗글자 역할', function (k) { var g = cand.relations.pillars[k].stemGod; return el('td', 'ten-god', g ? g.name : '일간'); }],
+      ['윗글자', function (k) { return glyphCell(true, cand.chart[k].stemIndex, k === 'day' ? 'day-master' : ''); }],
+      ['아랫글자', function (k) { return glyphCell(false, cand.chart[k].branchIndex); }],
+      ['아랫글자 역할', function (k) { return el('td', 'ten-god', cand.relations.pillars[k].branchGod.name); }]
     ];
     rows.forEach(function (r) {
       var tr = el('tr'); var th = el('th', null, r[0]); th.scope = 'row'; tr.appendChild(th);
@@ -762,19 +764,23 @@
       extraNote: I.EXTRA_NOTE,
       report: report ? report.sections : null,
       answers: report ? RP.readingBlocks(report).reduce(function (o, x) { o[x.block.readingId] = readingAnswer(x.block.readingId); return o; }, {}) : null,
-      readingStatus: isReadingAi() ? AI.readingCountText(readingIds(), reading.state) : '',
+      readingStatus: isReadingAi() ? readingCountLines().join(' / ') : '',
       ai: isReadingAi() ? null : aiShareBlocks(),
       aiTitle: isReadingAi() ? '' : aiShareTitle(),
       disclaimer: I.DISCLAIMER
     };
-    var f0 = fortunePages[0], sections = reading.state.sections;
-    var sample = isReadingAi() && (sections[f0 && f0.readingId] || Object.values(sections)[0]);
+    var f0 = fortunePages[0], firstP = '', sample = '';
+    if (isReadingAi()) readingProviders().some(function (p) {
+      var sec = reading.readers[p].state.sections, t = sec[f0 && f0.readingId] || Object.values(sec)[0];
+      if (t) { firstP = p; sample = t; }
+      return !!t;
+    });
     var summary = E.summaryText({
       name: state.name, dateText: sd.year + '.' + pad(sd.month) + '.' + pad(sd.day), sexText: model.cover.sexText, placeText: res.place.label,
       chartText: keys.map(function (k) { return S.pillarText(cand.chart[k]); }).join(' '),
       elementsText: cand.elements.counts.map(function (c, i) { return D.ELEMENTS[i] + c; }).join(' '),
       year: f0 ? f0.year : null, yearKeyword: f0 ? f0.keyword : '', yearLine: f0 && !sample ? f0.sentences[0] : '',
-      readingSource: isReadingAi() ? (sample ? aiLabel(reading.state.provider) + ' 풀이' : '기본 풀이') : '',
+      readingSource: isReadingAi() ? (sample ? aiLabel(firstP) + ' 풀이' : '기본 풀이') : '',
       readingLine: sample ? sample.split('\n')[0] : ''
     });
     return { model: model, summary: summary, fileName: E.pdfFileName(sd, state.name) };
@@ -842,7 +848,7 @@
   function shareStatus(msg) { $('share-status').textContent = msg; }
   function modalButtons() { return Array.prototype.slice.call($('share-modal').querySelectorAll('button')); }
   function openShare() {
-    if (reading.state.busy) return;
+    if (reading.busy()) return;
     if ($('result').classList.contains('is-stale')) { $('stale-note').hidden = false; return; }
     shareOpener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : $('share-btn');
     var m = $('share-modal');
@@ -974,7 +980,7 @@
   /* 서비스·모델·키가 바뀌면 그 서비스를 쓰는 칸만 새로 맞춘다. */
   function refreshPanesFor(provider) {
     if (isReadingAi()) {
-      if ($('reading-provider').value === provider) reading.reset();
+      if (readingProviders().indexOf(provider) >= 0) reading.readers[provider].reset();
       return;
     }
     // 받는 중인 칸도 멈추고 새 설정으로 맞춘다(이전 모델·키로 받은 답이 남지 않게).
@@ -1020,7 +1026,7 @@
       storeFor: aiStore, modelFor: aiModelFor, onChange: renderPane,
       makeController: function () { return typeof root.AbortController === 'function' ? new root.AbortController() : null; }
     };
-    reading = AI.makeReading(deps.fetchFn, showReading);
+    reading = makeReadingGroup(deps.fetchFn, showReading);
     $('reading-rewrite').addEventListener('click', runReading);
     syncReadingMode();
     aiPanes = [AI.makePane(1, deps), AI.makePane(2, deps)];
@@ -1038,10 +1044,10 @@
     }
     $('ai-model').addEventListener('change', function () { onModelChange($('ai-model').value); });
     $('ai-model-text').addEventListener('input', function () {
-      if (isReadingAi() && settingsProvider() === $('reading-provider').value) reading.reset();
+      if (isReadingAi() && readingProviders().indexOf(settingsProvider()) >= 0) reading.readers[settingsProvider()].reset();
     });
     $('ai-key').addEventListener('input', function () {
-      if (reading.state.busy && settingsProvider() === $('reading-provider').value) reading.reset();
+      if (reading.readers[settingsProvider()].state.busy && readingProviders().indexOf(settingsProvider()) >= 0) reading.readers[settingsProvider()].reset();
     });
     $('ai-model-text').addEventListener('change', function () { onModelChange($('ai-model-text').value.trim()); });
     $('ai-key-clear').addEventListener('click', function () {
@@ -1179,54 +1185,143 @@
     return ids;
   }
 
-  function readingAnswer(id) {
+  /* 13차: 고른 AI(하나 또는 둘). 화면 순서는 GPT → Claude. */
+  function readingProviders() {
+    return Array.prototype.filter.call(doc.querySelectorAll('input[name="reading-provider"]'), function (i) { return i.checked; })
+      .map(function (i) { return i.value; });
+  }
+  /* AI마다 따로 받는 창구를 묶는다. 같은 화면을 함께 쓰므로 바뀔 때마다 한 번에 다시 그린다. */
+  function makeReadingGroup(fetchFn, onChange) {
+    var readers = {};
+    AI.PROVIDER_IDS.forEach(function (p) { readers[p] = AI.makeReading(fetchFn, function () { onChange(); }); });
+    return {
+      readers: readers,
+      busy: function () { return Object.keys(readers).some(function (p) { return readers[p].state.busy; }); },
+      reset: function (code) { Object.keys(readers).forEach(function (p) { readers[p].reset(code); }); }
+    };
+  }
+  function readingCountLines() {
+    var ids = readingIds(), ps = readingProviders();
+    return ps.map(function (p) {
+      var r = reading.readers[p].state, t = AI.readingCountText(ids, r);
+      if (ps.length < 2) return t;
+      if (!r.busy && !r.provider && !r.code) t = '아직 받지 않았어요';
+      else if (!r.busy) t = 'AI가 쓴 칸 ' + ids.filter(function (id) { return !!r.sections[id]; }).length + '개 · 못 쓴 칸 ' +
+        ids.filter(function (id) { return !r.sections[id]; }).length + '개';
+      return aiLabel(p) + ': ' + t;
+    });
+  }
+
+  /* 요청했는데 이 AI가 다 끝내고도 쓰지 못한 칸(화면·PDF 공통 판정). 설정 변경으로 초기화된 AI는 실패가 아니다. */
+  function readingFailed(p, id) {
+    var r = reading.readers[p].state;
+    return requestedIds.indexOf(id) >= 0 && !r.busy && !r.sections[id] && (!!r.provider || !!r.code);
+  }
+  /* slot 0·1 = 화면의 첫째·둘째 AI. slot을 빼면(PDF) 둘째 AI 답까지 이름을 붙여 합친다. */
+  function readingAnswer(id, slot) {
     if (!id || !isReadingAi() || !reading) return { text: '', source: '' };
-    var r = reading.state;
-    var text = r.sections[id] || '';
-    return { text: text, source: text ? aiLabel(r.provider) + ' 풀이' : r.busy ? '' : '기본' };
+    var ps = readingProviders();
+    if (slot === undefined && ps.length > 1) {
+      var parts = ps.filter(function (p) { return !!reading.readers[p].state.sections[id]; });
+      if (!parts.length) return { text: '', source: reading.busy() ? '' : '기본' };
+      var lost = ps.filter(function (p) { return parts.indexOf(p) < 0 && readingFailed(p, id); });
+      return {
+        text: parts.map(function (p) { return '[' + aiLabel(p) + ']\n' + reading.readers[p].state.sections[id]; })
+          .concat(lost.map(function (p) { return '[' + aiLabel(p) + ']\n이 칸은 쓰지 못했어요.'; })).join('\n\n'),
+        source: parts.map(aiLabel).join('·') + ' 풀이'
+      };
+    }
+    var p = ps[slot || 0];
+    if (!p) return { text: '', source: '' };
+    var r = reading.readers[p].state, text = r.sections[id] || '';
+    return { text: text, source: text ? aiLabel(p) + ' 풀이' : r.busy ? '' : '기본' };
   }
 
   function appendReading(parent, id, text, detail, fallback) {
     var body = el('span', 'interp-text', text);
     var notes = detail ? el('span', 'detail', detail) : null;
+    // 읽는 순서: AI 이름 → 그 AI의 풀이 (스크린리더도 같은 순서)
+    var source = id ? el('span', 'reading-source') : null;
+    if (source) parent.appendChild(source);
     parent.appendChild(body);
     if (notes) parent.appendChild(notes);
     if (!id) return;
-    var source = el('span', 'reading-source');
-    parent.appendChild(source);
+    // 둘째 AI 칸: 두 AI를 골랐을 때만 보인다
+    var alt = el('span', 'interp-text reading-alt'), altSource = el('span', 'reading-source reading-alt-source');
+    alt.hidden = true; altSource.hidden = true;
+    parent.appendChild(altSource); parent.appendChild(alt);
     body.dataset.readingId = id;
-    readingNodes.set(body, { text: text, notes: notes, source: source, fallback: fallback });
+    readingNodes.set(body, { text: text, notes: notes, source: source, fallback: fallback, alt: alt, altSource: altSource });
     updateReadingNode(body);
   }
 
+  /* 두 AI를 고르면: 각 AI가 쓴 답만 그 AI 이름 아래에 보인다. 못 쓴 AI는 '쓰지 못했어요'.
+     어느 AI도 쓰지 못한 칸만 기본 풀이를 보여 준다(화면·PDF 같은 규칙). */
   function updateReadingNode(body) {
-    var item = readingNodes.get(body), answer = readingAnswer(body.dataset.readingId);
-    var pending = isReadingAi() && reading.state.busy && !answer.text && requestedIds.indexOf(body.dataset.readingId) >= 0;
-    var text = pending ? '풀이를 쓰고 있어요' : answer.text || item.text;
+    var item = readingNodes.get(body), id = body.dataset.readingId;
+    var ps = isReadingAi() ? readingProviders() : [], duo = ps.length > 1, asked = requestedIds.indexOf(id) >= 0;
+    function slot(i) {
+      var r = ps[i] ? reading.readers[ps[i]].state : null, a = readingAnswer(id, i);
+      var pending = !!r && r.busy && !a.text && asked;
+      var failed = !!r && readingFailed(ps[i], id);
+      return { p: ps[i], text: a.text, source: a.source, pending: pending, failed: failed };
+    }
+    var one = slot(0), two = duo ? slot(1) : { text: '', pending: false, failed: false };
+    var anyAi = !!(one.text || two.text || one.pending || two.pending);
+    // 첫째 칸
+    var showBasic = !one.text && !one.pending && (!duo || !anyAi);
+    var text = one.pending ? '풀이를 쓰고 있어요' : one.text || (showBasic ? item.text : '');
     if (body.textContent !== text) body.textContent = text;
-    body.classList.toggle('reading-pending', pending);
-    body.classList.toggle('reading-copy', !!answer.text);
-    body.hidden = !!item.fallback && !pending && !answer.text;
-    if (item.notes) item.notes.hidden = pending || !!answer.text;
-    if (item.fallback) item.fallback.hidden = pending || !!answer.text;
-    if (item.source.textContent !== answer.source) item.source.textContent = answer.source;
-    item.source.hidden = !answer.source;
+    body.classList.toggle('reading-pending', one.pending);
+    body.classList.toggle('reading-copy', !!one.text);
+    body.hidden = !text || (!!item.fallback && !one.pending && !one.text);
+    if (item.notes) item.notes.hidden = !showBasic;
+    if (item.fallback) item.fallback.hidden = !showBasic;
+    var src = !duo ? one.source
+      : one.text ? aiLabel(one.p) + ' 풀이'
+      : one.pending ? aiLabel(one.p) + ' 풀이'
+      : anyAi && one.failed ? aiLabel(one.p) + ': 이 칸은 쓰지 못했어요'
+      : !anyAi && (one.failed || two.failed) ? '기본 풀이' : '';
+    if (item.source.textContent !== src) item.source.textContent = src;
+    item.source.hidden = !src;
+    // 둘째 칸
+    var t2 = two.pending ? '풀이를 쓰고 있어요' : two.text;
+    if (item.alt.textContent !== t2) item.alt.textContent = t2;
+    item.alt.hidden = !t2;
+    item.alt.classList.toggle('reading-pending', two.pending);
+    item.alt.classList.toggle('reading-copy', !!two.text);
+    var s2 = !duo ? '' : (two.text || two.pending) ? aiLabel(two.p) + ' 풀이' : anyAi && two.failed ? aiLabel(two.p) + ': 이 칸은 쓰지 못했어요' : '';
+    if (item.altSource.textContent !== s2) item.altSource.textContent = s2;
+    item.altSource.hidden = !s2;
+    if (body.parentNode) body.parentNode.classList.toggle('reading-duo', duo && anyAi);
   }
 
-  function showReading(r) {
+  function readingMessage(p) {
+    var r = reading.readers[p].state;
+    if (r.busy) return readingProviders().length > 1 ? '쓰는 중이에요.' : aiLabel(p) + '가 풀이를 쓰고 있어요.';
+    if (r.code) {
+      var msg = READING_STATUS[r.code] || READING_STATUS.SERVICE;
+      // 두 AI 비교 중에는 다른 AI 답이 남아 있으니 '기본 풀이를 보여 드려요'는 빼고 짧게 말한다
+      if (readingProviders().length > 1) msg = r.code === 'MISSING' ? '못 쓴 칸이 있어요.' : msg.split('. ')[0].replace(/\.?$/, '.');
+      return msg;
+    }
+    if (r.provider) return '풀이를 다 받았어요.';
+    return '';
+  }
+
+  function showReading() {
     $('result').querySelectorAll('[data-reading-id]').forEach(updateReadingNode);
-    $('share-btn').disabled = r.busy;
+    $('share-btn').disabled = reading.busy();
     var stale = $('result').classList.contains('is-stale');
     $('reading-rewrite').disabled = stale;
+    var ps = readingProviders(), msgs = ps.map(readingMessage).filter(Boolean);
     var message = '새 풀이를 받으려면 다시 쓰기를 눌러요.';
-    if (r.busy) message = aiLabel(r.provider) + '가 풀이를 쓰고 있어요.';
-    else if (r.code) message = READING_STATUS[r.code] || READING_STATUS.SERVICE;
-    else if (r.provider) message = '풀이를 다 받았어요.';
+    if (msgs.length) message = ps.length > 1 ? ps.map(function (p) { return aiLabel(p) + ' ' + (readingMessage(p) || '기다리는 중이에요.'); }).join(' ') : msgs[0];
     else if (stale) message = '입력이 바뀌었어요. 내 사주 보기를 눌러 주세요.';
-    if (state.result && isReadingAi()) message = AI.readingCountText(readingIds(), r) + ' · ' + message;
+    if (state.result && isReadingAi()) message = readingCountLines().join(' / ') + ' · ' + message;
     var status = $('reading-status');
     if (status.textContent !== message) status.textContent = message;
-    status.title = r.model;
+    status.title = ps.map(function (p) { return reading.readers[p].state.model; }).filter(Boolean).join(', ');
     shareSlot.invalidate();
   }
 
@@ -1243,23 +1338,29 @@
   function runReading() {
     var res = state.result;
     if (!res || !isReadingAi() || $('result').classList.contains('is-stale')) return;
-    var provider = $('reading-provider').value;
-    var key = aiStore(provider).getKey(), model = aiModelFor(provider);
-    if (!key || !model) {
-      reading.reset('SETTINGS');
-      doc.querySelector('input[name="ai-settings-provider"][value="' + provider + '"]').checked = true;
-      showSettingsFor(provider);
+    var ps = readingProviders();
+    // 키나 모델이 없는 AI는 그 AI만 '설정 확인'으로 두고, 준비된 AI는 그대로 시작한다
+    var ready = ps.filter(function (p) { return aiStore(p).getKey() && aiModelFor(p); });
+    var missing = ps.filter(function (p) { return ready.indexOf(p) < 0; });
+    if (missing.length) {
+      doc.querySelector('input[name="ai-settings-provider"][value="' + missing[0] + '"]').checked = true;
+      showSettingsFor(missing[0]);
       $('ai-settings').open = true;
-      return;
     }
+    if (!ready.length) { reading.reset('SETTINGS'); return; }
     var data = aiInput(res, res.candidates[state.candidateIndex]);
     data.report = report;
     data.extra.topics = extra.readings.filter(function (item) { return item.readingId; })
       .map(function (item) { return item.readingId.slice(6); });
     var ids = readingIds();
     requestedIds = ids;
-    if (!ids.length) { reading.reset(); return; }
-    reading.start({ provider: provider, key: key, model: model, ids: ids, messages: AI.buildReadingMessages(data, ids) });
+    reading.reset();
+    missing.forEach(function (p) { reading.readers[p].reset('SETTINGS'); });
+    if (!ids.length) return;
+    var messages = AI.buildReadingMessages(data, ids);   // 두 AI가 같은 계산값·같은 요청을 받는다
+    ready.forEach(function (p) {
+      reading.readers[p].start({ provider: p, key: aiStore(p).getKey(), model: aiModelFor(p), ids: ids, messages: messages });
+    });
   }
 
   function initShare() {

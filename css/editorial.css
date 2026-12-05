@@ -517,3 +517,49 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- 13차: 두 AI 나란히 비교 ---------- */
+.reading-source { margin: 0 0 2px; }
+.reading-alt { display: block; }
+.reading-duo { display: flex; flex-direction: column; }
+.reading-duo > * { order: 6; }
+.reading-duo > .interp-title { order: 0; }
+.reading-duo > .reading-source { order: 1; }
+.reading-duo > .interp-text { order: 2; }
+.reading-duo > .detail,
+.reading-duo > .interpretation { order: 3; }
+.reading-duo > .reading-alt-source { order: 4; margin-top: 20px; }
+.reading-duo > .reading-alt { order: 5; }
+
+.reading-duo > .reading-source {
+  display: inline-block;
+  align-self: flex-start;
+  margin: 4px 0 6px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-accent);
+}
+.reading-duo > .reading-alt-source { color: var(--color-primary); }
+.reading-duo > .interp-text { padding-left: 14px; border-left: 2px solid var(--color-accent); }
+.reading-duo > .reading-alt { border-left-color: var(--color-primary); }
+
+@media (min-width: 900px) {
+  .reading-duo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "t t" "s1 s2" "b1 b2" "d1 .";
+    column-gap: 28px;
+    align-items: start;
+  }
+  .reading-duo > .interp-title { grid-area: t; }
+  .reading-duo > .reading-source { grid-area: s1; }
+  .reading-duo > .interp-text { grid-area: b1; }
+  .reading-duo > .detail,
+  .reading-duo > .interpretation { grid-area: d1; }
+  .reading-duo > .reading-alt-source { grid-area: s2; margin-top: 4px; }
+  .reading-duo > .reading-alt { grid-area: b2; }
+}

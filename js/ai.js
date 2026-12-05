@@ -42,6 +42,22 @@
     '맨 끝에 "재미로 보는 참고용이에요." 라는 안내를 한 줄 넣어.'
   ].join('\n');
 
+  /* 13차: 어느 AI든 앱 기본 풀이와 같은 요즘 말·쉬운 낱말을 쓰게 하는 낱말 목록 */
+  var GOD_NAMES = ['비견', '겁재', '식신', '상관', '편재', '정재', '편관', '정관', '편인', '정인'];
+  var EASY_WORDS = [
+    '낱말 고르기: 옛날 말이나 한자 말 대신 요즘 초등학생이 쓰는 말을 골라요. 아래 짝을 그대로 써요.',
+    '일간 → 나를 나타내는 글자, 십신 → 글자의 역할, 원국 → 태어날 때 받은 여덟 글자',
+    '천간 → 윗글자, 지지 → 아랫글자, 지장간 → 숨은 글자, 오행 → 다섯 기운',
+    '용신 → 가장 필요한 기운, 희신 → 돕는 기운, 기신 → 줄이면 좋은 기운, 구신 → 줄일 기운을 돕는 기운, 조후 → 계절 맞추기',
+    '격국 → 사주의 뼈대, 대운 → 10년 흐름, 세운 → 올해 흐름, 월운 → 이 달 흐름',
+    '신강 → 힘이 넉넉한 편, 신약 → 힘이 여린 편, 중화 → 힘이 알맞은 편',
+    '합 → 손잡음, 충 → 부딪힘, 형 → 서로 긁힘, 파 → 틈이 생김, 해 → 서운함, 신살 → 별',
+    '비겁 → 나와 닮은 기운, 식상 → 내가 펼치는 기운, 재성 → 내가 다루는 기운, 관성 → 나를 다잡는 기운, 인성 → 나를 돕는 기운',
+    GOD_NAMES.map(function (n, i) { return n + ' → ' + I.EASY_GOD[i].short; }).join(', '),
+    '관록·재물·배우자복·귀인·액운·살 같은 옛말은 일·돈 관리·가까운 사람·도와주는 사람·조심할 때 같은 요즘 말로 바꿔요.',
+    '한자 용어는 꼭 필요할 때만 쉬운 말 바로 뒤 괄호에 처음 한 번만 써요.'
+  ];
+
   /* ---------- 요청 페이로드: 계산값만 (생년월일 원문·출생지 이름 없음) ---------- */
   function buildPillars(input) {
     var c = input.chart, rel = input.relations, keys = ['year', 'month', 'day', 'hour'];
@@ -113,7 +129,7 @@
   }
 
   function buildMessages(payload) {
-    var prompt = SYSTEM_PROMPT;
+    var prompt = SYSTEM_PROMPT + '\n' + EASY_WORDS.join('\n');
     if (payload.extra) {
       var topics = payload.extra.topics;
       prompt += '\n월별 뒤, 참고 안내 앞에 고른 소제목만 이 순서로 써. ' +
@@ -247,7 +263,7 @@
         (id.startsWith('month-') ? '그 달의 월운(원국·세운·대운과의 관계)' : id.startsWith('year-') ? '올해 세운: 원국 기둥별 작용과 영역별 풀이' : '해당 칸'));
     });
     return [
-      { role: 'system', content: REPORT_RULES.join('\n') },
+      { role: 'system', content: REPORT_RULES.concat(EASY_WORDS).join('\n') },
       { role: 'user', content: '아래 계산값을 보고 풀이를 써 주세요.\n받은 ID만 제목에 써 주세요.\n' +
         '요청할 ID와 뜻\n' + topics.join('\n') + '\n앱이 계산한 값\n' + JSON.stringify(payload) }
     ];
@@ -305,7 +321,7 @@
         '항목마다 실제로 해 볼 수 있는 팁 두 가지를 담아요. “이렇게 해 보면 좋아요”처럼 권해요.',
         '풀이 전체에서 같은 문장을 반복하지 마요.',
         '제목과 문장만 써요. 마지막 줄은 ## END로 끝내요.'
-      ].join('\n') },
+      ].concat(EASY_WORDS).join('\n') },
       { role: 'user', content: '아래 계산값을 보고 풀이를 써 주세요.\n받은 ID만 제목에 써 주세요.\n' +
         '요청할 ID와 뜻\n' + topics.join('\n') + '\n앱이 계산한 값\n' + JSON.stringify(payload) }
     ];
@@ -980,7 +996,7 @@
     makeGuard: makeGuard, makeSlot: makeSlot,
     API: API, API_CLAUDE: API_CLAUDE, API_GEMINI: API_GEMINI, MAX_TOKENS: MAX_TOKENS, CLAUDE_DEFAULT_MODEL: CLAUDE_DEFAULT_MODEL,
     PROVIDERS: PROVIDERS, PROVIDER_IDS: PROVIDER_IDS, storageKeys: storageKeys,
-    SYSTEM_PROMPT: SYSTEM_PROMPT, ERR_TEXT: ERR_TEXT,
+    SYSTEM_PROMPT: SYSTEM_PROMPT, EASY_WORDS: EASY_WORDS, ERR_TEXT: ERR_TEXT,
     buildPayload: buildPayload, buildMessages: buildMessages, cacheKey: cacheKey,
     filterGptModels: filterGptModels, filterClaudeModels: filterClaudeModels, filterGeminiModels: filterGeminiModels,
     pickDefaultModel: pickDefaultModel,

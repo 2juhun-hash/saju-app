@@ -10,19 +10,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@400;600;700;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=12">
-  <link rel="stylesheet" href="css/editorial.css?v=12">
+  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/editorial.css?v=13">
   <script defer src="vendor/korean-lunar-calendar-0.4.0.min.js"></script>
   <script defer src="vendor/lunar-javascript-1.7.8.js"></script>
-  <script defer src="js/data.js?v=12"></script>
-  <script defer src="js/calendar.js?v=12"></script>
-  <script defer src="js/saju.js?v=12"></script>
-  <script defer src="js/analysis.js?v=12"></script>
-  <script defer src="js/interpret.js?v=12"></script>
-  <script defer src="js/report.js?v=12"></script>
-  <script defer src="js/ai.js?v=12"></script>
-  <script defer src="js/export.js?v=12"></script>
-  <script defer src="js/app.js?v=12"></script>
+  <script defer src="js/data.js?v=13"></script>
+  <script defer src="js/calendar.js?v=13"></script>
+  <script defer src="js/saju.js?v=13"></script>
+  <script defer src="js/analysis.js?v=13"></script>
+  <script defer src="js/interpret.js?v=13"></script>
+  <script defer src="js/report.js?v=13"></script>
+  <script defer src="js/ai.js?v=13"></script>
+  <script defer src="js/export.js?v=13"></script>
+  <script defer src="js/app.js?v=13"></script>
 </head>
 <body>
   <header class="site-header">
@@ -139,11 +139,11 @@
             <label class="choice"><input type="radio" name="reading-mode" id="reading-ai"> AI 풀이</label>
           </div>
           <div id="reading-provider-wrap" hidden>
-            <label class="block-label" for="reading-provider">어느 AI로 볼까요?</label>
-            <select id="reading-provider">
-              <option value="gpt">GPT</option>
-              <option value="claude">Claude</option>
-            </select>
+            <p class="block-label" id="reading-provider-title">어느 AI로 볼까요? 둘 다 고르면 나란히 비교해요.</p>
+            <div class="choice-row" role="group" aria-labelledby="reading-provider-title">
+              <label class="choice"><input type="checkbox" name="reading-provider" value="gpt" checked> GPT</label>
+              <label class="choice"><input type="checkbox" name="reading-provider" value="claude"> Claude</label>
+            </div>
           </div>
           <p class="hint" id="reading-cost">기본 풀이는 무료예요. AI 풀이는 자세히 쓰는 만큼 비용이 더 들어요. 가벼운 모델(Haiku, mini)을 고르면 훨씬 싸요.</p>
         </fieldset>
