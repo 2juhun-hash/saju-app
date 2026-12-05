@@ -873,7 +873,9 @@
     female: { 편관: '끌리는 기운', 정관: '든든한 곁 기운' }
   };
   function godText(god, labels) {
-    return (labels[god] || GOD_EASY.wealth[god]) + '(' + god + ')';
+    // 15차: 다른 구역과 같은 쉬운 이름(박사님·코치 등)에 '기운'을 붙여 조사 '이'를 그대로 쓴다
+    var GODS = ['비견', '겁재', '식신', '상관', '편재', '정재', '편관', '정관', '편인', '정인'], gi = GODS.indexOf(god);
+    return (gi >= 0 ? EASY_GOD[gi].short + ' 기운' : (labels[god] || GOD_EASY.wealth[god])) + '(' + god + ')';
   }
   function godList(gods, labels) { return gods.map(function (g) { return godText(g, labels); }).join('·'); }
   var EXTRA_GOD_NAMES = [['편재', '정재'], ['편관', '정관'], ['편인', '정인']];

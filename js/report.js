@@ -29,7 +29,7 @@
   var LEVEL_WORD = { strong: '힘이 넉넉한', weak: '힘이 여린', balanced: '힘이 알맞은' };
   var LEVEL_TERM = { strong: '신강', weak: '신약', balanced: '중화' };
   var SYMBOL = { up: '▲', flat: '●', down: '▼' };
-  var SYMBOL_WORD = { up: '▲ 상승', flat: '● 평탄', down: '▼ 하강' };
+  var SYMBOL_WORD = { up: '▲ 올라감(상승)', flat: '● 비슷함(평탄)', down: '▼ 내려감(하강)' };
   var FIT = { good: '✅ 도움', bad: '❌ 줄일 쪽', neutral: '⚠️ 보통' };
   var FIT_WORD = { good: '도움 기운', bad: '줄일 기운', neutral: '보통 기운' };
   var STATUS = { none: '🟡 없음', low: '🟡 적음', normal: '🟢 알맞음', high: '🟡 많음' };
@@ -117,7 +117,7 @@
         it.startKoreanAge === null ? '미정' : it.startKoreanAge + '~' + it.endKoreanAge + '세', SYMBOL_WORD[AN.symbolOf(sc)]];
     });
     blocks.push(table('10년마다 바뀌는 흐름(대운)', ['차례', '간지', '만 나이', '한국 나이', '흐름'], dRows,
-      '흐름 기호는 도움 기운(용신)과 견준 결과예요.'));
+      '흐름 기호는 가장 필요한 기운(용신)과 견준 결과예요.'));
 
     var s = [], a = c.applied, st = res.settings, cmpRows = [], hourRows = [];
     if (!ch.hour) s.push('태어난 시각을 몰라 세 기둥으로만 봤어요.');
@@ -142,16 +142,16 @@
       if (secs === 0) s.push(tc.term.nameKo + ' 시각과 같은 때에 태어났어요.');
       else s.push(tc.term.nameKo + '보다 ' + gap + ' ' + (tc.adopted === 'after' ? '뒤에 태어났어요.' : '앞서 태어났어요.'));
       s.push('그래서 달 기둥은 ' + ieyo(pil(p.month)) + '.');
-      cmpRows.push([tc.term.nameKo + ' 전', pilHz(tc.before.year), pilHz(tc.before.month), tc.adopted === 'before' ? '✅ 채택' : '']);
-      cmpRows.push([tc.term.nameKo + ' 뒤', pilHz(tc.after.year), pilHz(tc.after.month), tc.adopted === 'after' ? '✅ 채택' : '']);
+      cmpRows.push([tc.term.nameKo + ' 전', pilHz(tc.before.year), pilHz(tc.before.month), tc.adopted === 'before' ? '✅ 고름' : '']);
+      cmpRows.push([tc.term.nameKo + ' 뒤', pilHz(tc.after.year), pilHz(tc.after.month), tc.adopted === 'after' ? '✅ 고름' : '']);
     });
     if (c.hourBoundary) {
       var alt = c.hourBoundary.alternate;
       s.push('태어난 시각이 두 시 사이 경계에 가까워요.');
       s.push('그래서 이웃 시 ' + pj(pilHz(alt.hour), '도', '도') + ' 함께 살펴봤어요.');
       if (alt.day.cycleIndex !== ch.day.cycleIndex) s.push('이웃 시로 보면 날 글자도 바뀌어 풀이가 달라져요.');
-      hourRows.push(['채택한 시', pilHz(ch.day), pilHz(ch.hour), '✅ 채택']);
-      hourRows.push(['이웃 시', pilHz(alt.day), pilHz(alt.hour), '비교용']);
+      hourRows.push(['고른 시', pilHz(ch.day), pilHz(ch.hour), '✅ 고름']);
+      hourRows.push(['이웃 시', pilHz(alt.day), pilHz(alt.hour), '비교로만 봄']);
     }
     if (c.verification) s.push(c.verification.ok ? '날 기둥은 기준 날짜로 한 번 더 확인했어요.' : '날 기둥 확인이 맞지 않아 다시 봐야 해요.');
     s.push(dw.forward ? '10년 흐름은 앞으로 흘러가요(순행).' : '10년 흐름은 거꾸로 흘러가요(역행).');
@@ -176,7 +176,7 @@
       return [EL[r.element], r.count + '개', Math.round(r.ratio * 100) + '%', r.hidden + '개', STATUS[r.status]];
     });
     var blocks = [table('다섯 기운 나눠 보기', ['기운', '겉글자', '비율', '숨은 글자', '판단'], rows,
-      '겉글자 ' + t.total + '개(윗글자와 아랫글자 본기) 기준이에요. 숨은 글자는 참고로만 셌어요.')];
+      '겉글자 ' + t.total + '개(윗글자와 아랫글자의 대표 글자) 기준이에요. 숨은 글자는 참고로만 셌어요.')];
     var s = ['겉에 보이는 글자 ' + t.total + '개로 다섯 기운을 셌어요.'];
     var high = t.rows.filter(function (r) { return r.status === 'high'; });
     var none = t.rows.filter(function (r) { return r.status === 'none'; });
@@ -254,8 +254,8 @@
     hapGeo: '드러난 글자가 손만 잡고 묶였어요(합거).', sanggwanGyeongwan: '아이디어와 규칙 글자가 함께 있어 부딪혀요.'
   };
   var SPECIAL_NOTE = {
-    untimed: '시각을 몰라 특별한 격은 정하지 않았어요.', notWeakEnough: '힘이 아주 약하지 않아 특별한 격은 아니에요.',
-    hasRoot: '나를 돕는 뿌리가 있어 특별한 격은 아니에요.', noDominant: '한쪽으로 몰린 기운이 없어 특별한 격은 아니에요.'
+    untimed: '시각을 몰라 특별한 모습(격)은 정하지 않았어요.', notWeakEnough: '힘이 아주 약하지 않아 특별한 모습(격)은 아니에요.',
+    hasRoot: '나를 돕는 뿌리가 있어 특별한 모습(격)은 아니에요.', noDominant: '한쪽으로 몰린 기운이 없어 특별한 모습(격)은 아니에요.'
   };
   function usefulSection(ctx) {
     var n = ctx.natal, pat = n.pattern, u = n.useful, st = n.strength;
@@ -288,7 +288,7 @@
       else w.push('계절로 보면 ' + ELS[u.climate.element] + ' 기운도 조금 필요해요(조후).');
     }
     if (u.alternate !== null) w.push('다음으로 ' + ELS[u.alternate] + ' 기운도 도움이 돼요.');
-    w.push(ELS[u.joy] + ' 기운은 도움 기운을 살려 줘요(희신).');
+    w.push(ELS[u.joy] + ' 기운은 꼭 필요한 기운을 돕는 기운(희신)이에요.');
     w.push(ELS[u.avoid] + ' 기운은 조금 줄이면 좋아요(기신).');
     w.push(ELS[u.assistAvoid] + ' 기운은 줄일 기운을 거들어요(구신).');
     if (u.conditional) {
@@ -296,7 +296,7 @@
       u.conditional.forEach(function (cu) { w.push(LEVEL_WORD[cu.level] + ' 쪽이면 ' + ELS[cu.primary] + ' 기운이 먼저예요.'); });
     }
     w.push(AN.STANDARDS.useful);
-    blocks.push(textBlock('useful', w, '도움 기운(용신) 고르기'));
+    blocks.push(textBlock('useful', w, '가장 필요한 기운(용신) 고르기'));
     return { id: 'useful', no: 4, title: '격국 및 용신', lead: '뼈대는 ' + patName(pat.name) + ', 가장 필요한 기운은 ' + ieyo(ELS[u.primary]) + '.', blocks: blocks };
   }
 
@@ -353,7 +353,7 @@
       st.people[st.people.length - 1]));
 
     var t = n.elements.rows, high = t.filter(function (r) { return r.status === 'high'; }), none = t.filter(function (r) { return r.status === 'none'; });
-    var rs = ['생활 리듬으로만 살펴보는 경향이에요.'];
+    var rs = ['생활 리듬으로만 살펴보는 흐름이에요.'];
     high.forEach(function (r) { rs.push(ROUTINE_HIGH[r.element]); rs.push(ROUTINE_TIP[r.element]); });
     none.forEach(function (r) { rs.push(ELS[r.element] + ' 기운이 비어 있어 ' + I.EASY_EL[r.element].tipLow[0]); });
     t.filter(function (r) { return r.status === 'low'; }).forEach(function (r) { rs.push(ELS[r.element] + ' 기운이 적어 ' + I.EASY_EL[r.element].tipLow[0]); });
@@ -361,7 +361,7 @@
     rs.push('몸이 불편하면 어른과 의사 선생님께 꼭 말해요.');
     rs = rs.filter(function (x) { return x.length <= 40; });
     var rAction = high.length ? ROUTINE_TIP[high[0].element] : '매일 같은 시간에 자고 일어나요.';
-    blocks.push(card('routine', '몸과 생활 리듬(건강 경향)', rs, rs[1] || rs[0], ['#생활 리듬', '#쉼', '#' + LEVEL_WORD[n.strength.level].replace('힘이 ', '힘 ')], rAction));
+    blocks.push(card('routine', '몸과 생활 리듬(건강 흐름)', rs, rs[1] || rs[0], ['#생활 리듬', '#쉼', '#' + LEVEL_WORD[n.strength.level].replace('힘이 ', '힘 ')], rAction));
 
     blocks.push(decadeBlock(ctx));
     return { id: 'life', no: 5, title: '종합 해석', lead: st.image + ', ' + I.EASY_GOD[top.index].short + ' 모습이 돋보여요.', blocks: blocks };
@@ -389,7 +389,7 @@
       if (f.firstDecadeStartsThisYear) s.push(firstLine);
       else if (d.changesThisYear) s.push('올해 생일 무렵 10년 흐름이 바뀌어요.');
     }
-    return card('decades', '10년 흐름(대운)', s, s[1] || s[0], ['#대운', '#' + (f.decade ? SYMBOL_WORD[f.decade.symbol].slice(2) : '미정'), '#변화'],
+    return card('decades', '10년 흐름(대운)', s, s[1] || s[0], ['#대운', '#' + (f.decade ? SYMBOL_WORD[f.decade.symbol].slice(2).replace(/\(.*\)/, "") : '미정'), '#변화'],
       '바뀌는 때엔 큰 결정을 천천히 해요.');
   }
   function fitOf(ctx, el) { var v = AN.elScore(ctx.natal.useful, el); return v > 0 ? 'good' : v < 0 ? 'bad' : 'neutral'; }
@@ -397,7 +397,7 @@
   /* ---------- 6. 세운 ---------- */
   function yearSection(ctx) {
     var a = ctx.flow.annual, yp = a.pillar, ch = ctx.cand.chart, ds = ch.day.stemIndex, Y = a.year;
-    function relCell(list) { return list.length ? uniq(list.map(function (r) { return (r.kind === 'hae' ? '해(서운함)' : r.name) + (r.members.length > 2 ? '(' + relSlots(r).join('·') + ')' : ''); })).join('\n') : '-'; }
+    function relCell(list) { return list.length ? uniq(list.map(function (r) { return (KIND_VERB[r.kind] ? KIND_VERB[r.kind] + '(' + r.name + ')' : r.name) + (r.members.length > 2 ? '(' + relSlots(r).join('·') + ')' : ''); })).join('\n') : '-'; }
     var rows = ['year', 'month', 'day', 'hour'].map(function (k) {
       var pp = a.perPillar.filter(function (x) { return x.slot === k; })[0];
       if (!pp) return [SLOT[k], '시각 모름', '시각 모름'];
@@ -427,7 +427,7 @@
     ];
     var sum = a.symbol === 'up' ? '올해는 힘이 붙는 해예요. 🟢' : a.symbol === 'down' ? '올해는 쉬어 가며 다지는 해예요. 🟡' : '올해는 고르게 흘러가는 해예요. 🟢';
     blocks.push(card('year-areas', '영역별로 보면', areas, sum,
-      ['#' + GROUP_KEY[g], '#' + SYMBOL_WORD[a.symbol].slice(2), '#' + ELS[D.STEM_ELEMENT[yp.stemIndex]] + ' 기운'], MONTH_TIP[a.symbol][g]));
+      ['#' + GROUP_KEY[g], '#' + SYMBOL_WORD[a.symbol].slice(2).replace(/\(.*\)/, ""), '#' + ELS[D.STEM_ELEMENT[yp.stemIndex]] + ' 기운'], MONTH_TIP[a.symbol][g]));
     return { id: 'year', no: 6, title: Y + '년 세운 분석', lead: sum.replace(/ [🟢🟡]$/u, ''), blocks: blocks };
   }
 
@@ -456,13 +456,13 @@
     });
     ['first', 'second'].forEach(function (k, i) {
       var h = f.halves[i], o = f.halves[1 - i];
-      var s = [(i ? '하반기(신월~축월)엔' : '상반기(인월~미월)엔') + ' 오르는 달 ' + h.counts.up + '번, 쉬는 달 ' + h.counts.down + '번이에요.'];
-      s.push(h.score > o.score ? '두 반기 중 힘이 더 붙는 쪽이에요.' : h.score < o.score ? '두 반기 중 다지며 쉬어 가는 쪽이에요.' : '두 반기의 흐름이 비슷해요.');
+      var s = [(i ? '뒤의 여섯 달(하반기)엔' : '앞의 여섯 달(상반기)엔') + ' 오르는 달 ' + h.counts.up + '번, 쉬는 달 ' + h.counts.down + '번이에요.'];
+      s.push(h.score > o.score ? '앞뒤 여섯 달 중 힘이 더 붙는 쪽이에요.' : h.score < o.score ? '앞뒤 여섯 달 중 다지며 쉬어 가는 쪽이에요.' : '앞뒤 여섯 달의 흐름이 비슷해요.');
       s.push(h.score > o.score ? '하고 싶던 일을 이때 시작해 봐요.' : '서두르지 말고 준비를 탄탄히 해요.');
-      blocks.push(textBlock('half-' + k, s, i ? '하반기 흐름' : '상반기 흐름'));
+      blocks.push(textBlock('half-' + k, s, i ? '뒤의 여섯 달 흐름(하반기)' : '앞의 여섯 달 흐름(상반기)'));
     });
     var a = f.halves[0].score, b = f.halves[1].score;
-    var lead = a > b ? '상반기에 힘을 내고 하반기엔 다져요' : a < b ? '상반기엔 다지고 하반기에 힘을 내요' : '한 해 내내 고르게 흘러가요';
+    var lead = a > b ? '앞의 여섯 달에 힘을 내고 뒤의 여섯 달엔 다져요' : a < b ? '앞의 여섯 달엔 다지고 뒤의 여섯 달에 힘을 내요' : '한 해 내내 고르게 흘러가요';
     return { id: 'months', no: 7, title: Y + '년 월운 분석', lead: lead + '.', blocks: blocks, highlight: hl };
   }
 
@@ -480,7 +480,7 @@
     var blocks = [textBlock('advice', s, '올해를 위한 조언')];
     var st = I.EASY_STEM[ds];
     var def = st.image + ', ' + LEVEL_WORD[n.strength.level] + ' 사주예요.';
-    var kw = ['#' + GROUP_KEY[g], '#' + ELS[u.primary] + ' 기운', '#' + SYMBOL_WORD[f.annual.symbol].slice(2)];
+    var kw = ['#' + GROUP_KEY[g], '#' + ELS[u.primary] + ' 기운', '#' + SYMBOL_WORD[f.annual.symbol].slice(2).replace(/\(.*\)/, "")];
     blocks.push({ type: 'summary', definition: def, keywords: kw, best: bm || '뚜렷한 달 없음', caution: cm || '뚜렷한 달 없음', actions: actions, disclaimer: DISCLAIMER.join(' ') });
     return { id: 'advice', no: 9, title: '종합 조언과 한 페이지 요약', lead: def, blocks: blocks, summary: blocks[1] };
   }

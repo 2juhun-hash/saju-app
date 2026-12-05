@@ -10,19 +10,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@400;600;700;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=14">
-  <link rel="stylesheet" href="css/editorial.css?v=14">
+  <link rel="stylesheet" href="css/style.css?v=16b">
+  <link rel="stylesheet" href="css/editorial.css?v=16b">
   <script defer src="vendor/korean-lunar-calendar-0.4.0.min.js"></script>
   <script defer src="vendor/lunar-javascript-1.7.8.js"></script>
-  <script defer src="js/data.js?v=14"></script>
-  <script defer src="js/calendar.js?v=14"></script>
-  <script defer src="js/saju.js?v=14"></script>
-  <script defer src="js/analysis.js?v=14"></script>
-  <script defer src="js/interpret.js?v=14"></script>
-  <script defer src="js/report.js?v=14"></script>
-  <script defer src="js/ai.js?v=14"></script>
-  <script defer src="js/export.js?v=14"></script>
-  <script defer src="js/app.js?v=14"></script>
+  <script defer src="js/data.js?v=16b"></script>
+  <script defer src="js/calendar.js?v=16b"></script>
+  <script defer src="js/saju.js?v=16b"></script>
+  <script defer src="js/analysis.js?v=16b"></script>
+  <script defer src="js/interpret.js?v=16b"></script>
+  <script defer src="js/report.js?v=16b"></script>
+  <script defer src="js/ai.js?v=16b"></script>
+  <script defer src="js/export.js?v=16b"></script>
+  <script defer src="js/gloss.js?v=16b"></script>
+  <script defer src="js/app.js?v=16b"></script>
 </head>
 <body>
   <header class="site-header">
@@ -155,7 +156,7 @@
       <details class="field settings ai-settings" id="ai-settings">
         <summary class="field-label">AI 풀이 설정</summary>
         <p class="hint">고른 AI에 계산한 사주 값과 성별을 보내요. 태어난 날짜, 시간, 장소는 보내지 않아요. 다만 사주 글자만으로도 생일을 짐작할 수는 있어요. 키는 이 브라우저에만 두고, 버튼을 누를 때만 그 AI 회사로 보내요.</p>
-        <p class="hint ai-warn"><strong>주의:</strong> 저장한 키는 이 브라우저에 그대로 남아요. 여럿이 쓰는 기기에서는 아래 '이번 탭에서만 쓰기'를 켜세요. 키에는 쓸 수 있는 돈의 한도를 정해 두고, 이상하면 그 AI 회사 사이트에서 바로 없애세요.</p>
+        <p class="hint ai-warn"><strong>주의:</strong> 저장한 키는 이 브라우저에 그대로 남아요. 여럿이 쓰는 기기에서는 아래 '이번 탭에서만 쓰기'를 켜세요. 키에는 쓸 수 있는 돈의 한도를 정해 두세요. 이상하면 그 AI 회사 사이트에서 바로 지우세요.</p>
         <fieldset class="field" id="ai-settings-provider">
           <legend class="field-label">어느 AI의 키를 넣을까요?</legend>
           <div class="choice-row">
@@ -193,7 +194,7 @@
       </div>
 
       <div class="card chart-card">
-        <h2 class="card-title"><span id="chart-title">나의 여덟 글자</span><span class="title-sub">사주 원국</span></h2>
+        <h2 class="card-title"><span id="chart-title">나의 여덟 글자</span><span class="title-sub">(사주 원국)</span></h2>
         <div class="table-scroll"><table class="chart-table" id="chart-table"></table></div>
       </div>
 
@@ -305,7 +306,7 @@
       </div>
       <div class="card share-card">
         <button type="button" class="btn-primary" id="share-btn" aria-haspopup="dialog">결과 PDF로 받기·보내기</button>
-        <p class="hint">사주 보고서(원국·오행·강약·용신·올해·12달·조언)와 고른 운세를 PDF에 모아 줘요.</p>
+        <p class="hint">사주 보고서와 고른 운세를 PDF 한 파일로 모아 줘요. 여덟 글자, 다섯 기운, 힘의 세기, 필요한 기운, 올해와 12달, 조언이 들어가요.</p>
       </div>
     </section>
   </main>
@@ -328,7 +329,7 @@
   </div>
 
   <footer class="site-footer">
-    <p>절입 시각: lunar-javascript 1.7.8, 한국 음력: korean-lunar-calendar 0.4.0 (MIT), PDF: html2pdf.js 0.10.2 (MIT). 결과는 참고용입니다.</p>
+    <p>절입 시각: lunar-javascript 1.7.8, 한국 음력: korean-lunar-calendar 0.4.0 (MIT), PDF: html2pdf.js 0.10.2 (MIT). 결과는 참고로만 봐 주세요.</p>
   </footer>
 </body>
 </html>

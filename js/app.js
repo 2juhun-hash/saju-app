@@ -4,7 +4,7 @@
   var App = root.SajuApp;
   var doc = root.document;
   if (!App || !doc) return;
-  var D = App.data, S = App.saju, I = App.interpret, E = App.exporter, AI = App.ai, RP = App.report;
+  var D = App.data, S = App.saju, I = App.interpret, E = App.exporter, AI = App.ai, RP = App.report, G = App.gloss;
   var $ = function (id) { return doc.getElementById(id); };
 
   var cal = null, calError = null;
@@ -41,6 +41,16 @@
 
   /* ---------- 초기화 ---------- */
   function init() {
+    // 15차: 결과 화면에 새로 그려지거나 바뀐 글(AI 답 포함)에 한자어 한글 풀이를 붙인다.
+    // 이미 풀이한 글은 그대로라 다시 바꾸지 않으므로 되풀이되지 않는다.
+    if (G && root.MutationObserver) {
+      var glossing = false;
+      new root.MutationObserver(function () {
+        if (glossing) return;
+        glossing = true;
+        try { G.node($('result')); } finally { glossing = false; }
+      }).observe($('result'), { childList: true, subtree: true, characterData: true });
+    }
     var sel = $('city');
     D.KR_CITIES.forEach(function (c) {
       var o = doc.createElement('option');
@@ -511,7 +521,7 @@
     thead.appendChild(hr); t.appendChild(thead);
     var tb = el('tbody');
     var rows = [
-      ['윗글자 역할', function (k) { var g = cand.relations.pillars[k].stemGod; return el('td', 'ten-god', g ? g.name : '일간'); }],
+      ['윗글자 역할', function (k) { var g = cand.relations.pillars[k].stemGod; return el('td', 'ten-god', g ? g.name : '나(일간)'); }],
       ['윗글자', function (k) { return glyphCell(true, cand.chart[k].stemIndex, k === 'day' ? 'day-master' : ''); }],
       ['아랫글자', function (k) { return glyphCell(false, cand.chart[k].branchIndex); }],
       ['아랫글자 역할', function (k) { return el('td', 'ten-god', cand.relations.pillars[k].branchGod.name); }]
@@ -671,7 +681,7 @@
       row('경도 보정', res.settings.longitudeCorrection ? fmtMin(a.longitudeCorrectionMin) : '끔');
       row('균시차', res.settings.equationOfTime ? fmtMin(a.equationOfTimeMin) : '끔');
       row('총 보정', fmtMin(a.totalCorrectionMin));
-      row('적용 시각 (일·시주)', fmtDate(a.clock) + ' ' + fmtClock(a.clock, true));
+      row('적용 시각 (날·시 기둥)', fmtDate(a.clock) + ' ' + fmtClock(a.clock, true));
       row('자시 적용 후 일주 날짜', fmtDate(cand.pillarDate) + (fmtDate(cand.pillarDate) !== fmtDate(a.clock) ? ' (자시로 다음 날 적용)' : ''));
       var b = cand.yearMonthBasis;
       row('연주 기준 입춘', termText(b.lichun, res.place.zone) + ' — 출생이 같거나 이후');
@@ -744,7 +754,7 @@
       cover: { name: state.name, dateText: sd.year + '년 ' + sd.month + '월 ' + sd.day + '일' + (res.calendar === 'lunar' ? ' (음력으로 입력)' : ''), sexText: res.sex === 'male' ? '남성' : '여성', placeText: res.place.label },
       chart: keys.map(function (k) {
         var g = cand.relations.pillars[k];
-        return { name: PILLAR_NAMES[k], stemGod: g.stemGod ? g.stemGod.name : '일간', stem: glyph(true, cand.chart[k].stemIndex), branch: glyph(false, cand.chart[k].branchIndex), branchGod: g.branchGod.name };
+        return { name: PILLAR_NAMES[k], stemGod: g.stemGod ? g.stemGod.name : '나(일간)', stem: glyph(true, cand.chart[k].stemIndex), branch: glyph(false, cand.chart[k].branchIndex), branchGod: g.branchGod.name };
       }),
       elements: cand.elements.counts.map(function (c, i) {
         return { name: D.ELEMENTS[i] + ' ' + D.ELEMENTS_HANJA[i], key: D.ELEMENT_KEYS[i], count: c, pct: Math.round(cand.elements.ratios[i] * 100) };
@@ -784,7 +794,7 @@
       readingSource: isReadingAi() ? (sample ? aiLabel(sampleP) + ' 풀이' : '기본 풀이') : '',
       readingLine: sample ? sample.split('\n')[0] : ''
     });
-    return { model: model, summary: summary, fileName: E.pdfFileName(sd, state.name) };
+    return { model: model, summary: G.text(summary), fileName: E.pdfFileName(sd, state.name) };
   }
 
   function loadHtml2pdf() {
@@ -804,6 +814,7 @@
       var host = el('div', 'pdf-host');
       var pdf = E.buildPdfNode(doc, built.model);
       if (built.model.readingStatus) pdf.prepend(el('p', 'pdf-reading-source', built.model.readingStatus));
+      G.node(pdf);   // 15차: PDF도 한자어 옆 한글 풀이
       host.appendChild(pdf);
       doc.body.appendChild(host);
       // 화면이 스크롤된 채로 그리면 html2canvas가 빈 쪽을 만들므로 맨 위로 올렸다가 되돌린다
