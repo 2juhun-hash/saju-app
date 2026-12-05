@@ -167,7 +167,7 @@
     tenGod: '자주 보이는 역할',
     daewoonIntro: '오래 이어지는 흐름 소개'
   };
-  var READING_LIMITS = { gpt: 32000, claude: 32000 };
+  var READING_LIMITS = { gpt: 32000, claude: 32000 };   // Gemini는 한도를 보내지 않음(모델마다 달라 넘치면 거절됨, 비우면 모델 최대)
   var READING_TIMEOUT_MS = 300000;
 
   function readingId(kind, index) {

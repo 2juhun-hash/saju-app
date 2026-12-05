@@ -769,20 +769,19 @@
       aiTitle: isReadingAi() ? '' : aiShareTitle(),
       disclaimer: I.DISCLAIMER
     };
-    var f0 = fortunePages[0], sample = '', answered = [];
-    // 요약 한 줄은 먼저 답한 AI 글을 쓰고, 출처에는 답한 AI를 모두 적는다(PDF 본문과 같은 표기)
-    if (isReadingAi()) readingProviders().forEach(function (p) {
+    var f0 = fortunePages[0], sample = '', sampleP = '';
+    // 요약 한 줄은 고른 순서에서 먼저 답한 AI 하나의 글이고, 출처도 그 AI만 적는다
+    if (isReadingAi()) readingProviders().some(function (p) {
       var sec = reading.readers[p].state.sections, t = sec[f0 && f0.readingId] || Object.values(sec)[0];
-      if (!t) return;
-      answered.push(aiLabel(p));
-      if (!sample) sample = t;
+      if (t) { sample = t; sampleP = p; }
+      return !!t;
     });
     var summary = E.summaryText({
       name: state.name, dateText: sd.year + '.' + pad(sd.month) + '.' + pad(sd.day), sexText: model.cover.sexText, placeText: res.place.label,
       chartText: keys.map(function (k) { return S.pillarText(cand.chart[k]); }).join(' '),
       elementsText: cand.elements.counts.map(function (c, i) { return D.ELEMENTS[i] + c; }).join(' '),
       year: f0 ? f0.year : null, yearKeyword: f0 ? f0.keyword : '', yearLine: f0 && !sample ? f0.sentences[0] : '',
-      readingSource: isReadingAi() ? (sample ? answered.join('·') + ' 풀이' : '기본 풀이') : '',
+      readingSource: isReadingAi() ? (sample ? aiLabel(sampleP) + ' 풀이' : '기본 풀이') : '',
       readingLine: sample ? sample.split('\n')[0] : ''
     });
     return { model: model, summary: summary, fileName: E.pdfFileName(sd, state.name) };
@@ -1145,7 +1144,8 @@
     targets.forEach(function (p) { p.start(snap, force); });
     if (targets.some(function (p) { return p.error && (p.error.code === 'NO_KEY' || p.error.code === 'NO_MODEL'); })) {
       var bad = targets.filter(function (p) { return p.error && (p.error.code === 'NO_KEY' || p.error.code === 'NO_MODEL'); })[0];
-      $('ai-settings-provider').value = bad.provider; showSettingsFor(bad.provider);
+      doc.querySelector('input[name="ai-settings-provider"][value="' + bad.provider + '"]').checked = true;
+      showSettingsFor(bad.provider);
       $('ai-settings').open = true;
     }
   }
@@ -1226,10 +1226,12 @@
     if (slot === undefined && ps.length > 1) {
       var parts = ps.filter(function (p) { return !!reading.readers[p].state.sections[id]; });
       if (!parts.length) return { text: '', source: reading.busy() ? '' : '기본' };
-      var lost = ps.filter(function (p) { return parts.indexOf(p) < 0 && readingFailed(p, id); });
+      // 화면과 같은 순서(고른 순서)로 답 또는 '쓰지 못했어요'를 넣는다
       return {
-        text: parts.map(function (p) { return '[' + aiLabel(p) + ']\n' + reading.readers[p].state.sections[id]; })
-          .concat(lost.map(function (p) { return '[' + aiLabel(p) + ']\n이 칸은 쓰지 못했어요.'; })).join('\n\n'),
+        text: ps.map(function (p) {
+          var t = reading.readers[p].state.sections[id];
+          return t ? '[' + aiLabel(p) + ']\n' + t : readingFailed(p, id) ? '[' + aiLabel(p) + ']\n이 칸은 쓰지 못했어요.' : '';
+        }).filter(Boolean).join('\n\n'),
         source: parts.map(aiLabel).join('·') + ' 풀이'
       };
     }
@@ -1248,30 +1250,39 @@
     parent.appendChild(body);
     if (notes) parent.appendChild(notes);
     if (!id) return;
-    // 둘째 AI 칸: 두 AI를 골랐을 때만 보인다
-    var alt = el('span', 'interp-text reading-alt'), altSource = el('span', 'reading-source reading-alt-source');
-    alt.hidden = true; altSource.hidden = true;
-    parent.appendChild(altSource); parent.appendChild(alt);
+    // 둘째·셋째 AI 칸: AI를 여럿 골랐을 때만 보인다
+    var alts = [];
+    for (var k = 1; k < AI.PROVIDER_IDS.length; k++) {
+      var altSource = el('span', 'reading-source reading-alt-source'), alt = el('span', 'interp-text reading-alt');
+      alt.hidden = true; altSource.hidden = true;
+      parent.appendChild(altSource); parent.appendChild(alt);
+      alts.push({ body: alt, source: altSource });
+    }
     body.dataset.readingId = id;
-    readingNodes.set(body, { text: text, notes: notes, source: source, fallback: fallback, alt: alt, altSource: altSource });
+    readingNodes.set(body, { text: text, notes: notes, source: source, fallback: fallback, alts: alts });
     updateReadingNode(body);
   }
 
-  /* 두 AI를 고르면: 각 AI가 쓴 답만 그 AI 이름 아래에 보인다. 못 쓴 AI는 '쓰지 못했어요'.
+  /* AI를 여럿 고르면: 각 AI가 쓴 답만 그 AI 이름 아래에 보인다. 못 쓴 AI는 '쓰지 못했어요'.
      어느 AI도 쓰지 못한 칸만 기본 풀이를 보여 준다(화면·PDF 같은 규칙). */
   function updateReadingNode(body) {
     var item = readingNodes.get(body), id = body.dataset.readingId;
-    var ps = isReadingAi() ? readingProviders() : [], duo = ps.length > 1, asked = requestedIds.indexOf(id) >= 0;
+    var ps = isReadingAi() ? readingProviders() : [], multi = ps.length > 1, asked = requestedIds.indexOf(id) >= 0;
     function slot(i) {
       var r = ps[i] ? reading.readers[ps[i]].state : null, a = readingAnswer(id, i);
       var pending = !!r && r.busy && !a.text && asked;
       var failed = !!r && readingFailed(ps[i], id);
       return { p: ps[i], text: a.text, source: a.source, pending: pending, failed: failed };
     }
-    var one = slot(0), two = duo ? slot(1) : { text: '', pending: false, failed: false };
-    var anyAi = !!(one.text || two.text || one.pending || two.pending);
-    // 첫째 칸
-    var showBasic = !one.text && !one.pending && (!duo || !anyAi);
+    var slots = ps.length ? ps.map(function (p, i) { return slot(i); }) : [slot(0)];
+    var one = slots[0];
+    var anyAi = slots.some(function (x) { return !!(x.text || x.pending); });
+    function label(x) {
+      if (x.text || x.pending) return aiLabel(x.p) + ' 풀이';
+      return anyAi && x.failed ? aiLabel(x.p) + ': 이 칸은 쓰지 못했어요' : '';
+    }
+    // 첫째 칸(기본 풀이 자리도 겸함)
+    var showBasic = !one.text && !one.pending && (!multi || !anyAi);
     var text = one.pending ? '풀이를 쓰고 있어요' : one.text || (showBasic ? item.text : '');
     if (body.textContent !== text) body.textContent = text;
     body.classList.toggle('reading-pending', one.pending);
@@ -1279,23 +1290,30 @@
     body.hidden = !text || (!!item.fallback && !one.pending && !one.text);
     if (item.notes) item.notes.hidden = !showBasic;
     if (item.fallback) item.fallback.hidden = !showBasic;
-    var src = !duo ? one.source
-      : one.text ? aiLabel(one.p) + ' 풀이'
-      : one.pending ? aiLabel(one.p) + ' 풀이'
-      : anyAi && one.failed ? aiLabel(one.p) + ': 이 칸은 쓰지 못했어요'
-      : !anyAi && (one.failed || two.failed) ? '기본 풀이' : '';
+    var src = !multi ? one.source : label(one) ||
+      (!anyAi && slots.some(function (x) { return x.failed; }) ? '기본 풀이' : '');
     if (item.source.textContent !== src) item.source.textContent = src;
     item.source.hidden = !src;
-    // 둘째 칸
-    var t2 = two.pending ? '풀이를 쓰고 있어요' : two.text;
-    if (item.alt.textContent !== t2) item.alt.textContent = t2;
-    item.alt.hidden = !t2;
-    item.alt.classList.toggle('reading-pending', two.pending);
-    item.alt.classList.toggle('reading-copy', !!two.text);
-    var s2 = !duo ? '' : (two.text || two.pending) ? aiLabel(two.p) + ' 풀이' : anyAi && two.failed ? aiLabel(two.p) + ': 이 칸은 쓰지 못했어요' : '';
-    if (item.altSource.textContent !== s2) item.altSource.textContent = s2;
-    item.altSource.hidden = !s2;
-    if (body.parentNode) body.parentNode.classList.toggle('reading-duo', duo && anyAi);
+    // 둘째·셋째 칸
+    item.alts.forEach(function (node, k) {
+      var x = multi && slots[k + 1] ? slots[k + 1] : null;
+      var t = !x ? '' : x.pending ? '풀이를 쓰고 있어요' : x.text;
+      if (node.body.textContent !== t) node.body.textContent = t;
+      node.body.hidden = !t;
+      node.body.classList.toggle('reading-pending', !!x && x.pending);
+      node.body.classList.toggle('reading-copy', !!x && !!x.text);
+      var s = x ? label(x) : '';
+      if (node.source.textContent !== s) node.source.textContent = s;
+      node.source.hidden = !s;
+      node.source.dataset.ai = x ? x.p : '';
+      node.body.dataset.ai = x ? x.p : '';
+    });
+    item.source.dataset.ai = one.p || '';
+    body.dataset.ai = one.p || '';
+    if (body.parentNode) {
+      body.parentNode.classList.toggle('reading-duo', multi && anyAi);
+      body.parentNode.classList.toggle('reading-trio', multi && anyAi && ps.length > 2);
+    }
   }
 
   function readingMessage(p) {

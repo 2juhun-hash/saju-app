@@ -518,18 +518,12 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* ---------- 13차: 두 AI 나란히 비교 ---------- */
+/* ---------- 13·14차: AI 여럿 함께 비교 ---------- */
 .reading-source { margin: 0 0 2px; }
 .reading-alt { display: block; }
 .reading-duo { display: flex; flex-direction: column; }
-.reading-duo > * { order: 6; }
-.reading-duo > .interp-title { order: 0; }
-.reading-duo > .reading-source { order: 1; }
-.reading-duo > .interp-text { order: 2; }
-.reading-duo > .detail,
-.reading-duo > .interpretation { order: 3; }
-.reading-duo > .reading-alt-source { order: 4; margin-top: 20px; }
-.reading-duo > .reading-alt { order: 5; }
+/* 화면 순서 = 문서 순서(AI 이름 → 그 AI 풀이)라 order는 쓰지 않는다 */
+.reading-duo > .reading-alt-source { margin-top: 20px; }
 
 .reading-duo > .reading-source {
   display: inline-block;
@@ -541,25 +535,32 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--color-accent);
+  color: var(--color-muted);
 }
-.reading-duo > .reading-alt-source { color: var(--color-primary); }
-.reading-duo > .interp-text { padding-left: 14px; border-left: 2px solid var(--color-accent); }
-.reading-duo > .reading-alt { border-left-color: var(--color-primary); }
+.reading-duo > .interp-text { padding-left: 14px; border-left: 2px solid var(--color-border-hover); }
 
+/* AI마다 정해진 색: GPT 인주, Claude 쪽빛, Gemini 솔잎 */
+.reading-duo > [data-ai="gpt"].reading-source { color: var(--color-accent); }
+.reading-duo > [data-ai="gpt"].interp-text { border-left-color: var(--color-accent); }
+.reading-duo > [data-ai="claude"].reading-source { color: var(--color-primary); }
+.reading-duo > [data-ai="claude"].interp-text { border-left-color: var(--color-primary); }
+.reading-duo > [data-ai="gemini"].reading-source { color: var(--color-wood); }
+.reading-duo > [data-ai="gemini"].interp-text { border-left-color: var(--color-wood); }
+
+/* 두 AI일 때만 넓은 화면에서 좌우로. 셋이면 위아래로 읽는다. */
 @media (min-width: 900px) {
-  .reading-duo {
+  .reading-duo:not(.reading-trio) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: "t t" "s1 s2" "b1 b2" "d1 .";
     column-gap: 28px;
     align-items: start;
   }
-  .reading-duo > .interp-title { grid-area: t; }
-  .reading-duo > .reading-source { grid-area: s1; }
-  .reading-duo > .interp-text { grid-area: b1; }
-  .reading-duo > .detail,
-  .reading-duo > .interpretation { grid-area: d1; }
-  .reading-duo > .reading-alt-source { grid-area: s2; margin-top: 4px; }
-  .reading-duo > .reading-alt { grid-area: b2; }
+  .reading-duo:not(.reading-trio) > .interp-title { grid-area: t; }
+  .reading-duo:not(.reading-trio) > .reading-source { grid-area: s1; }
+  .reading-duo:not(.reading-trio) > .interp-text { grid-area: b1; }
+  .reading-duo:not(.reading-trio) > .detail,
+  .reading-duo:not(.reading-trio) > .interpretation { grid-area: d1; }
+  .reading-duo:not(.reading-trio) > .reading-alt-source { grid-area: s2; margin-top: 4px; }
+  .reading-duo:not(.reading-trio) > .reading-alt { grid-area: b2; }
 }
